@@ -36,6 +36,7 @@ import {
   ReceiptText,
   Smartphone,
   ScanQrCode,
+  FileSpreadsheet,
   type LucideIcon,
 } from 'lucide-react';
 import { ScanMemberDialog } from './idcard/ScanMemberDialog';
@@ -147,6 +148,7 @@ const navigation: NavItem[] = [
   { name: 'Savings', href: '/admin/savings', icon: Wallet, roles: ['admin'], group: 'Finance', short: 'Savings' },
   { name: 'Dues', href: '/admin/dues', icon: ReceiptText, roles: ['admin'], group: 'Finance', short: 'Dues' },
   { name: 'Online Payments', href: '/admin/online-payments', icon: Smartphone, roles: ['admin'], group: 'Finance', short: 'Online' },
+  { name: 'Financial Record', href: '/financial-record', icon: FileSpreadsheet, roles: ['admin'], group: 'Finance', aliases: ['/admin/financial-record'], short: 'Records' },
   { name: 'Machinery Operations', href: '/machinery', icon: Tractor, roles: ['admin'], group: 'Operations', aliases: ['/admin/machinery'], short: 'Machinery' },
   { name: 'Kadiwa Store', href: '/kadiwa', icon: Store, roles: ['admin'], group: 'Operations', aliases: ['/admin/kadiwa'], short: 'Kadiwa' },
   { name: 'Analytics', href: '/analytics', icon: BarChart3, roles: ['admin'], group: 'Overview', aliases: ['/admin/analytics'], short: 'Analytics' },

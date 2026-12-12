@@ -35,6 +35,7 @@ const PayOnline = lazy(() => import('../member/pages/PayOnline').then((module) =
 const OnlinePayments = lazy(() => import('../admin/pages/OnlinePayments').then((module) => ({ default: module.OnlinePayments })));
 const AccountManagement = lazy(() => import('../admin/pages/AccountManagement').then((module) => ({ default: module.AccountManagement })));
 const Reports = lazy(() => import('../admin/pages/Reports').then((module) => ({ default: module.Reports })));
+const FinancialRecord = lazy(() => import('../admin/pages/FinancialRecord').then((module) => ({ default: module.FinancialRecord })));
 const Attendance = lazy(() => import('../admin/pages/Attendance').then((module) => ({ default: module.Attendance })));
 const About = lazy(() => import('../app/components/About').then((module) => ({ default: module.About })));
 const VendorHistory = lazy(() => import('../vendor/pages/VendorHistory').then((module) => ({ default: module.VendorHistory })));
@@ -220,6 +221,8 @@ export default function App() {
           <Route path="/member/dues" element={<RoleRoute userRole={userRole} allowedRole="member"><MemberDues /></RoleRoute>} />
           <Route path="/member/pay-online" element={<RoleRoute userRole={userRole} allowedRole="member"><PayOnline /></RoleRoute>} />
           <Route path="/admin/online-payments" element={<RoleRoute userRole={userRole} allowedRole="admin"><OnlinePayments /></RoleRoute>} />
+          <Route path="/financial-record" element={<RoleRoute userRole={userRole} allowedRole="admin"><FinancialRecord /></RoleRoute>} />
+          <Route path="/admin/financial-record" element={<RoleRoute userRole={userRole} allowedRole="admin"><FinancialRecord /></RoleRoute>} />
           <Route path="/admin/dashboard" element={<RoleRoute userRole={userRole} allowedRole="admin"><AdminDashboard /></RoleRoute>} />
           <Route path="/admin/members" element={<RoleRoute userRole={userRole} allowedRole="admin"><MembershipManagement userRole={userRole} /></RoleRoute>} />
           <Route path="/admin/attendance" element={<RoleRoute userRole={userRole} allowedRole="admin"><Attendance userRole={userRole} /></RoleRoute>} />
