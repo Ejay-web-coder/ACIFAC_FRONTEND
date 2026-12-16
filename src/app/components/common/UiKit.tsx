@@ -1,12 +1,46 @@
 // Small presentational building blocks shared by admin and member pages.
 // They only render what they are given; no data loading lives here.
-import type { ComponentType, ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ComponentType, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle, Archive, Ban, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, CircleDashed, CircleDot, Clock3, Inbox, PauseCircle, XCircle,
 } from 'lucide-react';
 
 type IconType = ComponentType<{ className?: string }>;
+
+/** The big number of a StatCard: kept on one line, and its font made smaller
+ * (down to 14px) when the card is too narrow, so "₱1,050,022.00" never breaks
+ * into "₱1,050,02" and "2.00". Only if 14px still does not fit does it wrap. */
+function FitValue({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    let lastWidth = -1;
+    const fit = () => {
+      el.style.fontSize = '';
+      el.style.whiteSpace = 'nowrap';
+      const available = el.clientWidth;
+      lastWidth = available;
+      if (!available || el.scrollWidth <= available) return;
+      const base = parseFloat(getComputedStyle(el).fontSize) || 24;
+      const size = Math.floor((base * available / el.scrollWidth) * 10) / 10;
+      if (size >= 14) {
+        el.style.fontSize = `${size}px`;
+      } else {
+        el.style.fontSize = '14px';
+        el.style.whiteSpace = '';
+      }
+    };
+    fit();
+    if (typeof document !== 'undefined' && document.fonts?.ready) void document.fonts.ready.then(fit);
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => { if (el.clientWidth !== lastWidth) fit(); });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [children]);
+  return <p ref={ref} className="mt-1 whitespace-nowrap break-words text-lg font-bold leading-tight tracking-tight text-gray-900 tabular-nums min-[400px]:text-xl sm:text-2xl lg:text-[1.65rem]">{children}</p>;
+}
 
 export function StatCard({ label, value, icon: Icon, detail, href, onClick, loading, tone = 'green' }: {
   label: string;
@@ -31,7 +65,7 @@ export function StatCard({ label, value, icon: Icon, detail, href, onClick, load
         <p className="text-xs font-medium leading-snug text-gray-600 sm:text-sm">{label}</p>
         {Icon && <span className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ring-1 sm:h-10 sm:w-10 ${toneClass}`}><Icon className="h-[18px] w-[18px] sm:h-5 sm:w-5" /></span>}
       </div>
-      {loading ? <div className="acf-skeleton mt-2 h-8 w-28" aria-hidden="true" /> : <p className="mt-1 break-words text-lg font-bold leading-tight tracking-tight text-gray-900 tabular-nums min-[400px]:text-xl sm:text-2xl lg:text-[1.65rem]">{value}</p>}
+      {loading ? <div className="acf-skeleton mt-2 h-8 w-28" aria-hidden="true" /> : <FitValue>{value}</FitValue>}
       {detail && <p className="mt-1 text-xs text-gray-500">{detail}</p>}
     </>
   );
