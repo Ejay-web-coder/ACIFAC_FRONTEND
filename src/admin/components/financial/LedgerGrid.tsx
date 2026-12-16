@@ -6,7 +6,7 @@
 import { memo, type FormEvent } from 'react';
 import { Highlighter, Plus, Trash2 } from 'lucide-react';
 import {
-  AUTO_FIELDS, COLUMNS, cellValue, formatTotal, isAutoField, isRowEmpty,
+  AUTO_FIELDS, COLUMNS, areaLabel, cellValue, formatTotal, isAutoField, isRowEmpty,
   type AutoField, type LedgerRow, type LedgerSheet, type NumericField, type Rates, type SheetTotals,
 } from './financialRecord';
 
@@ -116,8 +116,10 @@ const LedgerRowView = memo(function LedgerRowView({ row, index, rates, onCell, o
   );
 });
 
-export function LedgerGrid({ sheet, totals, clients, onCell, onAutoBlur, onHighlight, onRemove, onAddRow }: {
+export function LedgerGrid({ sheet, tractor = false, totals, clients, onCell, onAutoBlur, onHighlight, onRemove, onAddRow }: {
   sheet: LedgerSheet;
+  /** A tractor's sheet: the area is the area operated. */
+  tractor?: boolean;
   totals: SheetTotals;
   clients: string[];
   onAddRow: () => void;
@@ -152,7 +154,7 @@ export function LedgerGrid({ sheet, totals, clients, onCell, onAutoBlur, onHighl
               <th className={`${headCell} text-left`}>Date</th>
               <th className={`${headCell} z-30 text-left sm:sticky sm:left-0`}>Client</th>
               {COLUMNS.map(({ key, label, hint }) => (
-                <th key={key} className={headCell} title={hint}>
+                <th key={key} className={headCell} title={key === 'area' ? `${areaLabel(tractor)}, hectares` : hint}>
                   <span className="block whitespace-nowrap">{label}</span>
                   <span className={`block whitespace-nowrap text-[10px] font-medium normal-case tracking-normal ${isAutoField(key) ? 'text-green-700' : 'text-gray-400'}`}>
                     {isAutoField(key) ? rateText(sheet.rates, key) : UNITS[key]}

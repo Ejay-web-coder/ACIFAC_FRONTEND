@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import {
-  DEFAULT_RATES, STORAGE_KEY, cellValue, filledRows, formatCell, formatTotal, isRowEmpty, loadBook, newBook, newRow, newSheet,
+  DEFAULT_RATES, STORAGE_KEY, areaLabel, cellValue, filledRows, formatCell, formatTotal, isRowEmpty, isTractorSheet, loadBook, newBook, newRow, newSheet,
   parseNumber, saveBook, sheetDate, sheetTotals, sortRowsByDate, type LedgerRow, type LedgerSheet,
 } from '../../src/admin/components/financial/financialRecord'
 import { buildFinancialRecordPdf, pdfFileName } from '../../src/admin/components/financial/financialRecordPdf'
@@ -110,6 +110,18 @@ describe('Financial record: rows, dates and numbers on the sheet', () => {
     expect(formatCell(2110.5)).toBe('2,110.5')
     expect(formatCell(null)).toBe('')
     expect(formatTotal(266402)).toBe('266,402.00')
+  })
+})
+
+describe('Financial record: a tractor sheet shows the area operated', () => {
+  test('a tractor by its name, or by the machine type in the machinery list', () => {
+    expect(isTractorSheet({ machine: 'Tractor w/ Rotavator 1' })).toBe(true)
+    expect(isTractorSheet({ machine: '  KUBOTA HAND TRACTOR ' })).toBe(true)
+    expect(isTractorSheet({ machine: 'YANMAR' })).toBe(false)
+    expect(isTractorSheet({ machine: '' })).toBe(false)
+    expect(isTractorSheet({ machine: 'Kubota L5018 ' }, new Set(['kubota l5018']))).toBe(true)
+    expect(areaLabel(true)).toBe('Area operated')
+    expect(areaLabel(false)).toBe('Area harvested')
   })
 })
 

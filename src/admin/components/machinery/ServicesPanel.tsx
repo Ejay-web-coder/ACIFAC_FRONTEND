@@ -3,13 +3,13 @@ import { Pencil, Plus, Receipt, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Pagination, SectionCard } from '../../../app/components/common/UiKit';
 import type { Machinery, MachineryOperation, RentalRequest } from '../../../app/services/authApi';
-import { CROPPING_PERIODS, deleteService, fetchServices, rateLabel, type MachineryService } from '../../../app/services/machineryApi';
+import { CROPPING_PERIODS, deleteService, fetchServices, isBagUnit, paidInHunos, rateLabel, type MachineryService } from '../../../app/services/machineryApi';
 import { errorMessage } from '../../../lib/api';
 import { useLiveRefresh } from '../../../lib/liveUpdates';
 import { dateOnlyToday, formatDate } from '../../../utils/dateTime';
 import { PaymentModal } from './PaymentModal';
 import { RecordServiceModal } from './RecordServiceModal';
-import { PaymentBadge, bags, hectares, peso, primaryButton, yearOptions } from './shared';
+import { ServiceStatusBadge, bags, hectares, peso, primaryButton, yearOptions } from './shared';
 import { confirmAction } from '../../../app/components/common/ConfirmDialog';
 
 const selectClass = 'h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm';
@@ -52,16 +52,23 @@ export function ServicesPanel({ machinery, rentalRequests, operations = [] }: { 
 
   const services = data?.services ?? [];
 
-  const workOf = (service: MachineryService) => service.unit === 'per_100_bags'
-    ? <>{bags(service.totalBags)}<span className="block text-xs text-gray-500">fee {bags(service.feeBags)}{service.season === 'dry' ? ' · dry season' : ''}</span></>
-    : service.unit === 'bags_per_ha'
-      ? <>{hectares(service.areaHa)}<span className="block text-xs text-gray-500">fee {bags(service.feeBags)} · wet season</span></>
-      : service.unit === 'per_day' ? `${service.days} day(s)` : hectares(service.areaHa);
+  // A harvest: the bags harvested (or the area), the season, and the area for the report.
+  const workOf = (service: MachineryService) => service.unit === 'per_100_bags' || service.unit === 'bags_per_ha'
+    ? <>{service.totalBags !== null ? bags(service.totalBags) : hectares(service.areaHa)}
+      <span className="block text-xs text-gray-500">{service.totalBags !== null && service.areaHa > 0 ? `${hectares(service.areaHa)} · ` : ''}{service.season === 'wet' ? 'wet season' : service.season === 'dry' ? 'dry season' : ''}</span></>
+    : service.unit === 'per_day' ? `${service.days} day(s)` : hectares(service.areaHa);
+  // A harvest paid in hunos shows its bags; it has no peso fee to pay or collect.
+  const feeOf = (service: MachineryService) => paidInHunos(service)
+    ? <>{bags(service.feeBags)}<span className="block text-xs font-normal text-gray-500">hunos</span></>
+    : <>{peso(service.feeAmount)}
+      {isBagUnit(service.unit) && <span className="block text-xs font-normal text-gray-500">{bags(service.feeBags)}</span>}
+      {service.computedFeeAmount !== null && <span className="block text-xs font-normal text-amber-700" title={service.feeOverrideReason ?? ''}>rate: {peso(service.computedFeeAmount)}</span>}</>;
+  const pesos = (service: MachineryService, value: number) => (paidInHunos(service) ? '—' : peso(value));
   const operatorOf = (service: MachineryService) => service.operatorName && <span className="block text-xs text-gray-500">Operator: <span className="font-medium text-gray-700">{service.operatorName}</span></span>;
   const clientBadge = (service: MachineryService) => <span className={`ml-2 rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${service.clientCategory === 'member' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700'}`}>{service.clientCategory === 'member' ? 'M' : 'NM'}</span>;
   const actionsOf = (service: MachineryService) => (
     <>
-      <button type="button" onClick={() => setPaying(service)} className="inline-flex items-center gap-1 rounded-lg bg-green-50 px-2.5 py-1.5 text-xs font-semibold text-green-800 hover:bg-green-100"><Receipt className="h-3.5 w-3.5" />{service.balance > 0 ? 'Receive Payment' : 'Payments'}</button>
+      {!paidInHunos(service) && <button type="button" onClick={() => setPaying(service)} className="inline-flex items-center gap-1 rounded-lg bg-green-50 px-2.5 py-1.5 text-xs font-semibold text-green-800 hover:bg-green-100"><Receipt className="h-3.5 w-3.5" />{service.balance > 0 ? 'Receive Payment' : 'Payments'}</button>}
       <button type="button" onClick={() => setEditing(service)} className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-800" aria-label={`Edit service for ${service.clientName}`}><Pencil className="h-4 w-4" /></button>
       {service.amountPaid === 0 && <button type="button" onClick={() => void remove(service)} className="rounded-lg p-1.5 text-gray-500 hover:bg-red-50 hover:text-red-700" aria-label={`Delete service for ${service.clientName}`}><Trash2 className="h-4 w-4" /></button>}
     </>
@@ -71,7 +78,7 @@ export function ServicesPanel({ machinery, rentalRequests, operations = [] }: { 
     <div className="space-y-4">
       <SectionCard
         title="Services to farmers"
-        description="Jobs paid per hectare or per 100 bags, for the PhilMech utilization report."
+        description="Jobs done for farmers, for the PhilMech utilization report: harvests paid in hunos (bags), other work per hectare or per day."
         actions={<button type="button" onClick={() => setEditing(null)} className={primaryButton}><Plus className="h-4 w-4" />Record Service</button>}
         bodyClassName="p-0"
       >
@@ -125,20 +132,19 @@ export function ServicesPanel({ machinery, rentalRequests, operations = [] }: { 
                   <p className="font-medium text-gray-900">{service.clientName}{clientBadge(service)}</p>
                   {service.clientAddress && <p className="text-xs text-gray-500">{service.clientAddress}</p>}
                 </div>
-                <PaymentBadge status={service.paymentStatus} />
+                <ServiceStatusBadge service={service} />
               </div>
               <div className="text-sm text-gray-700">
                 {service.serviceType}
                 <span className="block text-xs text-gray-500">{formatDate(service.serviceDate, true)} · {service.croppingPeriod} cropping {service.year}</span>
-                <span className="block text-xs text-gray-500">{service.machineryName} · {rateLabel(service.unit, service.rateUsed)}</span>
+                <span className="block text-xs text-gray-500">{service.machineryName}{paidInHunos(service) ? '' : ` · ${rateLabel(service.unit, service.rateUsed)}`}</span>
                 {operatorOf(service)}
               </div>
               <dl className="grid grid-cols-2 gap-2 rounded-xl bg-gray-50 p-3 text-sm tabular-nums">
                 <div><dt className="text-xs text-gray-500">Work</dt><dd className="text-gray-900">{workOf(service)}</dd></div>
-                <div><dt className="text-xs text-gray-500">Fee</dt><dd className="font-semibold text-gray-900">{peso(service.feeAmount)}
-                  {service.computedFeeAmount !== null && <span className="block text-xs font-normal text-amber-700" title={service.feeOverrideReason ?? ''}>rate: {peso(service.computedFeeAmount)}</span>}</dd></div>
-                <div><dt className="text-xs text-gray-500">Paid</dt><dd className="text-gray-900">{peso(service.amountPaid)}</dd></div>
-                <div><dt className="text-xs text-gray-500">Balance</dt><dd className="font-semibold text-gray-900">{peso(service.balance)}</dd></div>
+                <div><dt className="text-xs text-gray-500">Fee</dt><dd className="font-semibold text-gray-900">{feeOf(service)}</dd></div>
+                <div><dt className="text-xs text-gray-500">Paid</dt><dd className="text-gray-900">{pesos(service, service.amountPaid)}</dd></div>
+                <div><dt className="text-xs text-gray-500">Balance</dt><dd className="font-semibold text-gray-900">{pesos(service, service.balance)}</dd></div>
               </dl>
               <div className="flex items-center justify-end gap-1">{actionsOf(service)}</div>
             </li>
@@ -171,17 +177,14 @@ export function ServicesPanel({ machinery, rentalRequests, operations = [] }: { 
                     {clientBadge(service)}
                     {service.clientAddress && <span className="block text-xs text-gray-500">{service.clientAddress}</span>}
                   </td>
-                  <td className="px-4 py-3 text-gray-700">{service.serviceType}<span className="block text-xs text-gray-500">{service.machineryName} · {rateLabel(service.unit, service.rateUsed)}</span>{operatorOf(service)}</td>
+                  <td className="px-4 py-3 text-gray-700">{service.serviceType}<span className="block text-xs text-gray-500">{service.machineryName}{paidInHunos(service) ? '' : ` · ${rateLabel(service.unit, service.rateUsed)}`}</span>{operatorOf(service)}</td>
                   <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-gray-700">
                     {workOf(service)}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums font-semibold text-gray-900">
-                    {peso(service.feeAmount)}
-                    {service.computedFeeAmount !== null && <span className="block text-xs font-normal text-amber-700" title={service.feeOverrideReason ?? ''}>rate: {peso(service.computedFeeAmount)}</span>}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-gray-700">{peso(service.amountPaid)}</td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-gray-700">{peso(service.balance)}</td>
-                  <td className="px-4 py-3"><PaymentBadge status={service.paymentStatus} /></td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums font-semibold text-gray-900">{feeOf(service)}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-gray-700">{pesos(service, service.amountPaid)}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-gray-700">{pesos(service, service.balance)}</td>
+                  <td className="px-4 py-3"><ServiceStatusBadge service={service} /></td>
                   <td className="whitespace-nowrap px-4 py-3 text-right">
                     <div className="inline-flex gap-1">{actionsOf(service)}</div>
                   </td>

@@ -13,8 +13,13 @@ export type Season = 'dry' | 'wet';
 export const SEASON_LABELS: Record<Season, string> = { dry: 'Dry season (tag-araw)', wet: 'Wet season (tag-ulan)' };
 /** Harvest season of a date: June to November is the wet season, December to May the dry season. */
 export const seasonForDate = (date: string): Season => { const month = Number(date.slice(5, 7)); return month >= 6 && month <= 11 ? 'wet' : 'dry'; };
-/** Units whose fee is taken in bags of palay. */
+/** Harvesting units: paid in bags of palay, the hunos the office types in. */
 export const isBagUnit = (unit: ServiceUnit | null | undefined) => unit === 'per_100_bags' || unit === 'bags_per_ha';
+/**
+ * A harvest paid in hunos: bags typed in, no peso fee and nothing to collect in
+ * pesos. A harvest recorded before that has a value of one bag and a peso fee.
+ */
+export const paidInHunos = (service: { unit: ServiceUnit; bagValue: number | null }) => isBagUnit(service.unit) && !(Number(service.bagValue) > 0);
 export type PaymentStatus = 'unpaid' | 'partial' | 'full';
 export type MachineCondition = 'operational' | 'non_operational' | 'always_repair' | 'idle';
 export type PricingMode = 'per_day' | 'per_service';
@@ -125,9 +130,8 @@ export interface ServicePayload {
   areaHa?: string;
   days?: string;
   totalBags?: string;
-  bagValue?: string;
-  kgPerBag?: string;
-  pricePerKg?: string;
+  /** A harvest's hunos, in bags. */
+  feeBags?: string;
   feeAmount?: string;
   feeOverrideReason?: string;
   amountPaid?: string;
@@ -168,7 +172,7 @@ const query = (params: Record<string, string | number | undefined | null>) => {
   return text ? `?${text}` : '';
 };
 
-export async function quoteService(payload: Pick<ServicePayload, 'machineryId' | 'serviceType' | 'serviceDate' | 'season' | 'clientCategory' | 'areaHa' | 'days' | 'totalBags' | 'bagValue' | 'kgPerBag' | 'pricePerKg'>) {
+export async function quoteService(payload: Pick<ServicePayload, 'machineryId' | 'serviceType' | 'serviceDate' | 'season' | 'clientCategory' | 'areaHa' | 'days' | 'totalBags' | 'feeBags'>) {
   const data = await apiPost<{ quote: Record<string, unknown> }>('/api/machinery/services/quote', payload);
   const quote = data.quote;
   const rate = quote.rate as Record<string, unknown>;

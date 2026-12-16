@@ -1,5 +1,5 @@
 import type { Member } from '../pages/MembershipManagement';
-import { apiFetch, apiGet, apiPatch, apiPost, apiPut } from '../../lib/api';
+import { apiDelete, apiFetch, apiGet, apiPatch, apiPost, apiPut } from '../../lib/api';
 import type { Pagination } from '../../app/services/authApi';
 
 // Children were first saved as text: "Ana (7); Ben (Age not provided)".
@@ -51,6 +51,10 @@ export interface ShareContribution {
   createdAt: string;
   recordedBy: number | null;
   recordedByName: string | null;
+  /** Recorded with a meeting dues payment: not edited or deleted on its own. */
+  fromDues?: boolean;
+  /** The loan whose Capital Build-Up this is: not edited or deleted on its own. */
+  loanNumber?: string | null;
 }
 
 export interface ShareDetails {
@@ -289,6 +293,15 @@ export function fetchMemberRequest(id: number) {
 
 export function addShareContributionRequest(id: number, payload: { amount: number; contributionDate: string; paymentMethod?: string; referenceNumber?: string; notes?: string }) {
   return apiPost<ApiResponse<ShareDetails> & { contribution: { id: number; memberId: number; amount: number; date: string; paymentMethod: string | null; reference: string | null; notes: string } }>(`/api/members/${id}/share-contributions`, payload);
+}
+
+// Correct or delete one recorded by mistake (e.g. saved twice). Both answer with the member's share details.
+export function updateShareContributionRequest(memberId: number, contributionId: number, payload: { amount: number; contributionDate: string; notes: string }) {
+  return apiPut<ApiResponse<ShareDetails>>(`/api/members/${memberId}/share-contributions/${contributionId}`, payload);
+}
+
+export function deleteShareContributionRequest(memberId: number, contributionId: number) {
+  return apiDelete<ApiResponse<ShareDetails>>(`/api/members/${memberId}/share-contributions/${contributionId}`);
 }
 
 export interface SavingsRecord {

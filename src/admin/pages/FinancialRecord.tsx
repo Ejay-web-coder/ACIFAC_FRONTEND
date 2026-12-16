@@ -13,7 +13,7 @@ import { formatPeso } from '../../utils/money';
 import { inputClass, labelClass, primaryButton, secondaryButton } from '../components/machinery/shared';
 import { LedgerGrid, type CellField } from '../components/financial/LedgerGrid';
 import {
-  DEFAULT_RATES, RATE_FIELDS, filledRows, formatCell, isAutoField, isRowEmpty, loadBook, newBook, newRow, newSheet, saveBook, sheetTitle,
+  DEFAULT_RATES, RATE_FIELDS, areaLabel, filledRows, formatCell, isAutoField, isRowEmpty, isTractorSheet, loadBook, newBook, newRow, newSheet, saveBook, sheetTitle,
   sheetTotals, sortRowsByDate, type AutoField, type FinancialRecordBook, type LedgerRow, type LedgerSheet, type RateKey,
 } from '../components/financial/financialRecord';
 import { PAPER_SIZES, downloadFinancialRecordPdf, type PaperSize } from '../components/financial/financialRecordPdf';
@@ -37,6 +37,8 @@ export function FinancialRecord() {
   const [showRates, setShowRates] = useState(false);
   const [exporting, setExporting] = useState<'sheet' | 'all' | null>(null);
   const [machineNames, setMachineNames] = useState<string[]>([]);
+  // The cooperative's tractors (by type), in lower case: their sheets show the area operated.
+  const [tractorNames, setTractorNames] = useState<ReadonlySet<string>>(() => new Set());
   const bookRef = useRef(book);
   // Focus to move after the next render: a new row's first cell, or a new machine's name.
   const focusRow = useRef<string | null>(null);
@@ -68,7 +70,9 @@ export function FinancialRecord() {
     fetchMachineryCatalog()
       .then((machines) => {
         if (!active) return;
-        setMachineNames([...new Set(machines.filter((machine) => !machine.parentMachineryId).map((machine) => machine.name.trim()).filter(Boolean))]);
+        const listed = machines.filter((machine) => !machine.parentMachineryId);
+        setMachineNames([...new Set(listed.map((machine) => machine.name.trim()).filter(Boolean))]);
+        setTractorNames(new Set(listed.filter((machine) => /tractor/i.test(machine.type ?? '')).map((machine) => machine.name.trim().toLowerCase()).filter(Boolean)));
       })
       .catch(() => { /* suggestions only */ });
     return () => { active = false; };
@@ -81,6 +85,7 @@ export function FinancialRecord() {
     [book.sheets],
   );
   const title = sheetTitle(sheet);
+  const tractor = isTractorSheet(sheet, tractorNames);
 
   const changeSheet = useCallback((change: (current: LedgerSheet) => LedgerSheet) => {
     setBook((current) => ({ ...current, sheets: current.sheets.map((item) => (item.id === current.activeSheetId ? change(item) : item)) }));
@@ -319,7 +324,7 @@ export function FinancialRecord() {
       </SectionCard>
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
-        <StatCard label="Area harvested" value={`${formatCell(totals.columns.area) || '0'} ha`} icon={LandPlot} />
+        <StatCard label={areaLabel(tractor)} value={`${formatCell(totals.columns.area) || '0'} ha`} icon={LandPlot} />
         <StatCard label="Ani (harvest)" value={`${formatCell(totals.columns.ani) || '0'} sacks`} icon={Wheat} detail={`Hunos: ${formatCell(totals.columns.hunos) || '0'} sacks`} />
         <StatCard label="Total expenses" value={formatPeso(totals.expenses)} icon={Receipt} tone="soft" detail="Diesel through direct labor" />
         <StatCard label="Total sales" value={formatPeso(totals.sales)} icon={TrendingUp} detail={totals.columns.kilos ? `${formatCell(totals.columns.kilos)} kg sold` : undefined} />
@@ -335,6 +340,7 @@ export function FinancialRecord() {
       >
         <LedgerGrid
           sheet={sheet}
+          tractor={tractor}
           totals={totals}
           clients={clients}
           onCell={onCell}

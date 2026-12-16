@@ -3,16 +3,13 @@ import { Calculator, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { searchMembers, type Machinery, type MachineryOperation, type MemberSuggestion, type RentalRequest } from '../../../app/services/authApi';
 import {
-  CROPPING_PERIODS, SEASON_LABELS, createService, fetchRates, isBagUnit, quoteService, rateLabel, seasonForDate, updateService,
+  CROPPING_PERIODS, SEASON_LABELS, createService, fetchRates, isBagUnit, paidInHunos, quoteService, rateLabel, seasonForDate, updateService,
   type ClientCategory, type CroppingPeriod, type MachineryService, type Season, type ServicePayload, type ServiceQuote, type ServiceRate,
 } from '../../../app/services/machineryApi';
 import { errorMessage } from '../../../lib/api';
 import { dateOnlyToday, formatDate } from '../../../utils/dateTime';
 import { Modal, bags, inputClass, labelClass, peso, primaryButton, secondaryButton } from './shared';
 import { OperatorField } from './OperatorField';
-
-// Paddy prices per kg used in the Jan–Jul 2026 IDD report.
-const PADDY_PRICES = [{ label: 'Fresh ₱14/kg', value: '14' }, { label: 'Dry ₱24/kg', value: '24' }];
 
 interface Props {
   machinery: Machinery[];
@@ -45,10 +42,8 @@ export function RecordServiceModal({ machinery, rentalRequests, operations = [],
     areaHa: text(service?.areaHa || null),
     days: text(service?.days),
     totalBags: text(service?.totalBags),
-    bagMode: (service?.kgPerBag ? 'kg' : 'value') as 'value' | 'kg',
-    bagValue: service?.kgPerBag ? '' : text(service?.bagValue),
-    kgPerBag: text(service?.kgPerBag),
-    pricePerKg: text(service?.pricePerKg),
+    // A harvest's hunos, in bags, typed in.
+    feeBags: text(service?.feeBags),
     changeFee: Boolean(service?.computedFeeAmount !== null && service?.computedFeeAmount !== undefined),
     feeAmount: service?.computedFeeAmount !== null && service?.computedFeeAmount !== undefined ? text(service.feeAmount) : '',
     feeOverrideReason: service?.feeOverrideReason ?? '',
@@ -113,18 +108,14 @@ export function RecordServiceModal({ machinery, rentalRequests, operations = [],
     return () => window.clearTimeout(timer);
   }, [memberSearch, member, form.clientCategory]);
 
-  // The fee always comes from the backend, which applies the rate valid on the service date.
+  // The fee always comes from the backend, which applies the rate valid on the
+  // service date. A harvest has none: it is paid in hunos, typed in.
   useEffect(() => {
     // Every change makes older answers stale, even when no new request is sent.
     const requestId = ++quoteRequest.current;
-    if (!form.machineryId || !form.serviceType || !unit) { setQuote(null); setQuoting(false); return; }
-    // Only what the fee depends on; the area of a harvest or per-day job is for the report.
-    const bagValue = form.bagMode === 'value' ? { bagValue: form.bagValue } : { kgPerBag: form.kgPerBag, pricePerKg: form.pricePerKg };
-    const quantities = unit === 'per_ha' ? { areaHa: form.areaHa }
-      : unit === 'per_day' ? { days: form.days }
-        // Wet-season harvesting is charged by area, in bags per hectare.
-        : unit === 'bags_per_ha' ? { areaHa: form.areaHa, ...bagValue }
-          : { totalBags: form.totalBags, ...bagValue };
+    if (!form.machineryId || !form.serviceType || !unit || bagUnit) { setQuote(null); setQuoteError(''); setQuoting(false); return; }
+    // Only what the fee depends on; the area of a per-day job is for the report.
+    const quantities = unit === 'per_ha' ? { areaHa: form.areaHa } : { days: form.days };
     if (Object.values(quantities).some((value) => !String(value ?? '').trim())) { setQuote(null); setQuoteError(''); setQuoting(false); return; }
     setQuoting(true);
     const timer = window.setTimeout(() => {
@@ -134,11 +125,13 @@ export function RecordServiceModal({ machinery, rentalRequests, operations = [],
         .finally(() => { if (requestId === quoteRequest.current) setQuoting(false); });
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [form.machineryId, form.serviceType, form.serviceDate, form.season, seasonal, form.clientCategory, form.areaHa, form.days, form.totalBags, form.bagMode, form.bagValue, form.kgPerBag, form.pricePerKg, unit]);
+  }, [form.machineryId, form.serviceType, form.serviceDate, form.season, seasonal, form.clientCategory, form.areaHa, form.days, unit, bagUnit]);
   const selectedMachine = machinery.find((machine) => machine.id === form.machineryId);
   const linkableRequests = rentalRequests.filter((request) => request.status === 'approved'
     && (request.machineryId === form.machineryId || machinery.find((machine) => machine.id === request.machineryId)?.parentMachineryId === form.machineryId));
-  const finalFee = form.changeFee && form.feeAmount.trim() ? Number(form.feeAmount) : quote?.feeAmount ?? null;
+  const finalFee = bagUnit ? null : form.changeFee && form.feeAmount.trim() ? Number(form.feeAmount) : quote?.feeAmount ?? null;
+  // A harvest recorded with a value of one bag (before the hunos was typed in): saved again, it is paid in hunos.
+  const pesoHarvest = editing && service && isBagUnit(service.unit) && !paidInHunos(service) ? service : null;
 
   // The work done on a booking: its operator is filled in unless one is typed already.
   const pickRentalRequest = (id: string) => {
@@ -150,8 +143,9 @@ export function RecordServiceModal({ machinery, rentalRequests, operations = [],
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (form.clientCategory === 'member' && !member) { toast.error('Search for the member and pick them from the list.'); return; }
-    if (!quote) { toast.error(quoteError || 'Fill in the details so the fee can be computed.'); return; }
-    if (form.changeFee && !form.feeOverrideReason.trim()) { toast.error('Give a reason for changing the fee.'); return; }
+    if (bagUnit && !form.feeBags.trim()) { toast.error('Enter the hunos, in bags.'); return; }
+    if (!bagUnit && !quote) { toast.error(quoteError || 'Fill in the details so the fee can be computed.'); return; }
+    if (!bagUnit && form.changeFee && !form.feeOverrideReason.trim()) { toast.error('Give a reason for changing the fee.'); return; }
     const payload: ServicePayload = {
       machineryId: form.machineryId,
       serviceType: form.serviceType,
@@ -166,20 +160,18 @@ export function RecordServiceModal({ machinery, rentalRequests, operations = [],
       areaHa: form.areaHa.trim() || undefined,
       days: unit === 'per_day' ? form.days : undefined,
       totalBags: bagUnit && form.totalBags.trim() ? form.totalBags : undefined,
-      bagValue: bagUnit && form.bagMode === 'value' ? form.bagValue : undefined,
-      kgPerBag: bagUnit && form.bagMode === 'kg' ? form.kgPerBag : undefined,
-      pricePerKg: bagUnit && form.bagMode === 'kg' ? form.pricePerKg : undefined,
-      feeAmount: form.changeFee ? form.feeAmount : undefined,
-      feeOverrideReason: form.changeFee ? form.feeOverrideReason.trim() : undefined,
+      feeBags: bagUnit ? form.feeBags.trim() : undefined,
+      feeAmount: !bagUnit && form.changeFee ? form.feeAmount : undefined,
+      feeOverrideReason: !bagUnit && form.changeFee ? form.feeOverrideReason.trim() : undefined,
       rentalRequestId: form.rentalRequestId ? Number(form.rentalRequestId) : null,
       operatorName: form.operatorName.trim(),
       notes: form.notes.trim(),
-      ...(editing ? {} : { amountPaid: form.amountPaid || '0', paymentDate: form.paymentDate }),
+      ...(editing ? {} : { amountPaid: bagUnit ? '0' : form.amountPaid || '0', paymentDate: form.paymentDate }),
     };
     setSaving(true);
     try {
       const saved = editing && service ? await updateService(service.id, payload) : await createService(payload);
-      toast.success(editing ? 'Service updated' : 'Service recorded', { description: `${saved.clientName} · ${saved.serviceType} · ${peso(saved.feeAmount)}` });
+      toast.success(editing ? 'Service updated' : 'Service recorded', { description: `${saved.clientName} · ${saved.serviceType} · ${paidInHunos(saved) ? `hunos ${bags(saved.feeBags)}` : peso(saved.feeAmount)}` });
       onSaved(saved);
     } catch (error) {
       toast.error(errorMessage(error, 'Unable to save the service.'));
@@ -190,21 +182,17 @@ export function RecordServiceModal({ machinery, rentalRequests, operations = [],
 
   const computation = quote && (quote.unit === 'per_ha'
     ? `${Number(form.areaHa)} ha × ${peso(quote.rateUsed)}/ha = ${peso(quote.feeAmount)}`
-    : quote.unit === 'per_day'
-      ? `${form.days} day(s) × ${peso(quote.rateUsed)}/day = ${peso(quote.feeAmount)}`
-      : quote.unit === 'bags_per_ha'
-        ? `${Number(form.areaHa)} ha × ${quote.rateUsed} bags/ha = ${bags(quote.feeBags)} × ${peso(quote.bagValue)} per bag = ${peso(quote.feeAmount)}`
-        : `${Number(form.totalBags)} bags × ${quote.rateUsed}/100 = ${bags(quote.feeBags)} × ${peso(quote.bagValue)} per bag = ${peso(quote.feeAmount)}`);
+    : `${form.days} day(s) × ${peso(quote.rateUsed)}/day = ${peso(quote.feeAmount)}`);
 
   return (
     <Modal
       title={editing ? 'Edit Service' : 'Record Service'}
-      description="One job done for a farmer. The fee uses the rate valid on the service date."
+      description="One job done for a farmer. A harvest is paid in hunos (bags); other work uses the rate valid on the service date."
       onClose={onClose}
       wide
       footer={<>
         <button type="button" onClick={onClose} className={secondaryButton}>Cancel</button>
-        <button type="submit" form="record-service-form" disabled={saving || !quote} className={primaryButton}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Record service'}</button>
+        <button type="submit" form="record-service-form" disabled={saving || (!bagUnit && !quote)} className={primaryButton}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Record service'}</button>
       </>}
     >
       {machines.length === 0 ? (
@@ -236,7 +224,6 @@ export function RecordServiceModal({ machinery, rentalRequests, operations = [],
                 <select value={form.season} onChange={(event) => { set('season', event.target.value); set('seasonPicked', true); }} className={inputClass}>
                   {(Object.keys(SEASON_LABELS) as Season[]).map((season) => <option key={season} value={season}>{SEASON_LABELS[season]}</option>)}
                 </select>
-                <span className="mt-1 block text-xs font-normal text-gray-500">Dry: bags per 100 harvested. Wet: bags per hectare.</span>
               </label>
             )}
             <label className={labelClass}>Cropping period
@@ -308,10 +295,10 @@ export function RecordServiceModal({ machinery, rentalRequests, operations = [],
           <fieldset className="rounded-xl border border-gray-200 p-4">
             <legend className="px-1 text-sm font-semibold text-gray-900">Work done</legend>
             {!unit ? <p className="text-sm text-gray-500">Choose a service type to enter the area or bags.</p> : (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 {bagUnit && (
-                  <label className={labelClass}>Total bags harvested{unit === 'bags_per_ha' && <span className="font-normal text-gray-500"> · for the report</span>}
-                    <input required={unit === 'per_100_bags'} inputMode="decimal" value={form.totalBags} onChange={(event) => set('totalBags', event.target.value)} className={inputClass} placeholder="e.g. 100" />
+                  <label className={labelClass}>Total bags harvested<span className="font-normal text-gray-500"> · for the report</span>
+                    <input inputMode="decimal" value={form.totalBags} onChange={(event) => set('totalBags', event.target.value)} className={inputClass} placeholder="e.g. 200" />
                   </label>
                 )}
                 {unit === 'per_day' && (
@@ -319,34 +306,25 @@ export function RecordServiceModal({ machinery, rentalRequests, operations = [],
                     <input required type="number" min={1} step={1} value={form.days} onChange={(event) => set('days', event.target.value)} className={inputClass} />
                   </label>
                 )}
-                <label className={labelClass}>Area (ha){unit !== 'per_ha' && unit !== 'bags_per_ha' && <span className="font-normal text-gray-500"> · for the report</span>}
-                  <input required={unit === 'per_ha' || unit === 'bags_per_ha'} inputMode="decimal" value={form.areaHa} onChange={(event) => set('areaHa', event.target.value)} className={inputClass} placeholder="e.g. 1.5" />
+                <label className={labelClass}>Area (ha){unit !== 'per_ha' && <span className="font-normal text-gray-500"> · for the report</span>}
+                  <input required={unit === 'per_ha'} inputMode="decimal" value={form.areaHa} onChange={(event) => set('areaHa', event.target.value)} className={inputClass} placeholder="e.g. 1.5" />
                 </label>
                 {bagUnit && (
-                  <div className="sm:col-span-2">
-                    <div className="flex items-center gap-3 text-sm">
-                      <span className="font-medium text-gray-700">Value of one bag</span>
-                      <label className="inline-flex items-center gap-1 text-gray-600"><input type="radio" checked={form.bagMode === 'value'} onChange={() => set('bagMode', 'value')} /> Enter amount</label>
-                      <label className="inline-flex items-center gap-1 text-gray-600"><input type="radio" checked={form.bagMode === 'kg'} onChange={() => set('bagMode', 'kg')} /> kg × price</label>
-                    </div>
-                    {form.bagMode === 'value' ? (
-                      <input required inputMode="decimal" aria-label="Value of one bag (₱)" value={form.bagValue} onChange={(event) => set('bagValue', event.target.value)} className={inputClass} placeholder="₱ per bag" />
-                    ) : (
-                      <div className="grid grid-cols-2 gap-2">
-                        <input required inputMode="decimal" aria-label="Kg per bag" value={form.kgPerBag} onChange={(event) => set('kgPerBag', event.target.value)} className={inputClass} placeholder="kg per bag" />
-                        <div>
-                          <input required inputMode="decimal" aria-label="Paddy price per kg (₱)" value={form.pricePerKg} onChange={(event) => set('pricePerKg', event.target.value)} className={inputClass} placeholder="₱ per kg" />
-                          <div className="mt-1 flex gap-1">{PADDY_PRICES.map((price) => <button key={price.value} type="button" onClick={() => set('pricePerKg', price.value)} className="rounded-md border border-gray-200 px-2 py-0.5 text-xs text-gray-600 hover:bg-gray-50">{price.label}</button>)}</div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
+                  <label className={labelClass}>Hunos (bags)
+                    <input required inputMode="decimal" value={form.feeBags} onChange={(event) => set('feeBags', event.target.value)} className={inputClass} placeholder="e.g. 18" />
+                  </label>
                 )}
               </div>
             )}
+            {pesoHarvest && (
+              <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                This harvest was recorded with a value of one bag ({peso(pesoHarvest.bagValue)}), for a fee of {peso(pesoHarvest.feeAmount)}. Saved again, it is paid in hunos with no peso fee
+                {pesoHarvest.amountPaid > 0 ? `, so first void its ${peso(pesoHarvest.amountPaid)} in payments (Payments in the service list).` : '.'}
+              </p>
+            )}
           </fieldset>
 
-          <section className="rounded-xl border border-green-200 bg-green-50/60 p-4" aria-live="polite">
+          {!bagUnit && <section className="rounded-xl border border-green-200 bg-green-50/60 p-4" aria-live="polite">
             <div className="flex items-start gap-3">
               <Calculator className="mt-0.5 h-5 w-5 shrink-0 text-green-700" />
               <div className="min-w-0 flex-1">
@@ -375,10 +353,10 @@ export function RecordServiceModal({ machinery, rentalRequests, operations = [],
                 )}
               </div>
             </div>
-          </section>
+          </section>}
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            {!editing && (
+            {!editing && !bagUnit && (
               <>
                 <label className={labelClass}>Amount paid now (₱)
                   <input inputMode="decimal" value={form.amountPaid} onChange={(event) => set('amountPaid', event.target.value)} className={inputClass} placeholder="0.00" />
@@ -389,11 +367,11 @@ export function RecordServiceModal({ machinery, rentalRequests, operations = [],
                 </label>
               </>
             )}
-            <label className={`${labelClass} ${editing ? 'sm:col-span-3' : ''}`}>Notes
+            <label className={`${labelClass} ${editing || bagUnit ? 'sm:col-span-3' : ''}`}>Notes
               <input value={form.notes} onChange={(event) => set('notes', event.target.value)} maxLength={1000} className={inputClass} placeholder="Optional" />
             </label>
           </div>
-          {editing && <p className="text-xs text-gray-500">Payments are received from the service list (Receive Payment), so the collection history stays complete.</p>}
+          {editing && !bagUnit && <p className="text-xs text-gray-500">Payments are received from the service list (Receive Payment), so the collection history stays complete.</p>}
         </form>
       )}
     </Modal>

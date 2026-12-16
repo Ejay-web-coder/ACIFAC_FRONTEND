@@ -204,6 +204,18 @@ export function formatTotal(value: number) {
 
 export const sheetTitle = (sheet: LedgerSheet) => sheet.machine.trim() || 'Untitled machine';
 
+/**
+ * A tractor's sheet: its area is the area operated (plowed, harrowed), not harvested.
+ * It is a tractor's when its name says so (e.g. "Tractor w/ Rotavator 1") or it is the
+ * name of one of the cooperative's tractors (tractorNames, in lower case).
+ */
+export function isTractorSheet(sheet: Pick<LedgerSheet, 'machine'>, tractorNames: ReadonlySet<string> = new Set()) {
+  const name = sheet.machine.trim().toLowerCase();
+  return name.includes('tractor') || tractorNames.has(name);
+}
+
+export const areaLabel = (tractor: boolean) => (tractor ? 'Area operated' : 'Area harvested');
+
 // ---- Kept in this browser -------------------------------------------------
 
 export const STORAGE_KEY = 'acifac.financialRecord.v1';

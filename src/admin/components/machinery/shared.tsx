@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { StatusBadge } from '../../../app/components/common/UiKit';
-import { CONDITION_LABELS, type MachineCondition, type PaymentStatus } from '../../../app/services/machineryApi';
+import { CONDITION_LABELS, paidInHunos, type MachineCondition, type PaymentStatus, type ServiceUnit } from '../../../app/services/machineryApi';
 
 export const inputClass = 'mt-1 w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-600 disabled:bg-gray-50';
 export const labelClass = 'block text-sm font-medium text-gray-700';
@@ -23,6 +23,11 @@ export function yearOptions(current: number) {
 
 export function PaymentBadge({ status }: { status: PaymentStatus }) {
   return <StatusBadge status={status === 'full' ? 'paid' : status} label={status === 'full' ? 'Full' : status === 'partial' ? 'Partial' : 'Unpaid'} />;
+}
+
+/** A service's payment status; a harvest paid in hunos has nothing to collect in pesos. */
+export function ServiceStatusBadge({ service }: { service: { unit: ServiceUnit; bagValue: number | null; paymentStatus: PaymentStatus } }) {
+  return paidInHunos(service) ? <StatusBadge status="paid" label="Paid in bags" /> : <PaymentBadge status={service.paymentStatus} />;
 }
 
 const CONDITION_TONE: Record<MachineCondition, string> = { operational: 'active', non_operational: 'failed', always_repair: 'pending', idle: 'inactive' };

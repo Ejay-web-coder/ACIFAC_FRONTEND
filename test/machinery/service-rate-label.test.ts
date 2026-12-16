@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { CONDITION_LABELS, isBagUnit, rateLabel, seasonForDate, UNIT_LABELS } from '../../src/app/services/machineryApi'
+import { CONDITION_LABELS, isBagUnit, paidInHunos, rateLabel, seasonForDate, UNIT_LABELS } from '../../src/app/services/machineryApi'
 
 describe('Machinery rates shown in the web application (rateLabel)', () => {
   test('a per-hectare rate is shown in pesos per hectare', () => {
@@ -23,6 +23,13 @@ describe('Machinery rates shown in the web application (rateLabel)', () => {
   test('the harvest season follows the date: June to November is the wet season', () => {
     expect(['2026-05-31', '2026-06-01', '2026-11-30', '2026-12-01'].map(seasonForDate)).toEqual(['dry', 'wet', 'wet', 'dry'])
     expect([isBagUnit('per_100_bags'), isBagUnit('bags_per_ha'), isBagUnit('per_ha'), isBagUnit(null)]).toEqual([true, true, false, false])
+  })
+
+  test('a harvest is paid in hunos unless it was recorded with a value of one bag', () => {
+    expect(paidInHunos({ unit: 'per_100_bags', bagValue: null })).toBe(true)
+    expect(paidInHunos({ unit: 'bags_per_ha', bagValue: null })).toBe(true)
+    expect(paidInHunos({ unit: 'per_100_bags', bagValue: 900 })).toBe(false)
+    expect(paidInHunos({ unit: 'per_ha', bagValue: null })).toBe(false)
   })
 
   test('every rate unit and machine condition has a label', () => {

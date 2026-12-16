@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState, type ComponentType, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, CircleDollarSign, Landmark, PhilippinePeso, PiggyBank, Plus, Store, Trash2, Tractor, Wallet, X } from 'lucide-react';
+import { ChevronRight, CircleDollarSign, Landmark, Pencil, PhilippinePeso, PiggyBank, Plus, Store, Trash2, Tractor, Wallet, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { AdminDashboardData } from '../../../app/services/authApi';
-import { deleteOtherIncome, fetchOtherIncome, OTHER_INCOME_SOURCES, recordOtherIncome, type OtherIncomeEntry } from '../../../app/services/otherIncomeApi';
+import {
+  addOtherIncomeSource, deleteOtherIncome, fetchOtherIncome, fetchOtherIncomeSources, OTHER_INCOME_SOURCES, recordOtherIncome, removeOtherIncomeSource,
+  type OtherIncomeEntry, type OtherIncomeSource,
+} from '../../../app/services/otherIncomeApi';
 import { confirmAction } from '../../../app/components/common/ConfirmDialog';
 import { errorMessage } from '../../../lib/api';
 import { dateOnlyToday, formatDate } from '../../../utils/dateTime';
@@ -165,6 +168,52 @@ export function OtherIncomeModal({ onClose, onChanged }: { onClose: () => void; 
   }, []);
   useEffect(() => { load(); }, [load]);
 
+  // The choices for the source, kept by the office. While they cannot be loaded, the first six are suggested and cannot be edited.
+  const [sources, setSources] = useState<OtherIncomeSource[] | null>(null);
+  const [sourcesError, setSourcesError] = useState('');
+  const [editingSources, setEditingSources] = useState(false);
+  const [newSource, setNewSource] = useState('');
+  const [sourceBusy, setSourceBusy] = useState(false);
+  const loadSources = useCallback(() => {
+    fetchOtherIncomeSources()
+      .then((rows) => { setSources(rows); setSourcesError(''); })
+      .catch((error) => setSourcesError(errorMessage(error, 'Unable to load the choices.')));
+  }, []);
+  useEffect(() => { loadSources(); }, [loadSources]);
+  const sourceNames = sources ? sources.map((source) => source.name) : OTHER_INCOME_SOURCES;
+  const isChoice = (name: string) => sourceNames.some((source) => source.toLowerCase() === name.trim().replace(/\s+/g, ' ').toLowerCase());
+
+  const addSource = async (name: string) => {
+    const cleaned = name.trim().replace(/\s+/g, ' ');
+    if (!cleaned || sourceBusy || !sources) return;
+    if (isChoice(cleaned)) { toast.error(`"${cleaned}" is already a choice`); return; }
+    setSourceBusy(true);
+    try {
+      const added = await addOtherIncomeSource(cleaned);
+      toast.success('Choice added', { description: added.name });
+      setNewSource('');
+      loadSources();
+    } catch (error) {
+      toast.error('Unable to add the choice', { description: errorMessage(error, 'Please try again.') });
+    } finally {
+      setSourceBusy(false);
+    }
+  };
+
+  const removeSource = async (source: OtherIncomeSource) => {
+    if (sourceBusy) return;
+    setSourceBusy(true);
+    try {
+      await removeOtherIncomeSource(source.id);
+      toast.success('Choice removed', { description: `${source.name}. Entries already recorded with it keep their source.` });
+      loadSources();
+    } catch (error) {
+      toast.error('Unable to remove the choice', { description: errorMessage(error, 'Please try again.') });
+    } finally {
+      setSourceBusy(false);
+    }
+  };
+
   const amountValid = /^\d+(\.\d{1,2})?$/.test(form.amount.trim()) && Number(form.amount) > 0;
   const ready = Boolean(form.receivedOn) && form.source.trim() !== '' && amountValid;
 
@@ -210,10 +259,49 @@ export function OtherIncomeModal({ onClose, onChanged }: { onClose: () => void; 
         <label className="text-sm font-medium text-gray-700">Amount (₱) *
           <input inputMode="decimal" required value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} placeholder="0.00" aria-invalid={(form.amount !== '' && !amountValid) || undefined} className={inputClass} />
         </label>
-        <label className="text-sm font-medium text-gray-700 sm:col-span-2">Source *
-          <input list="other-income-sources" required maxLength={200} value={form.source} onChange={(event) => setForm({ ...form, source: event.target.value })} placeholder="e.g., Donation from the municipality" className={inputClass} />
-          <datalist id="other-income-sources">{OTHER_INCOME_SOURCES.map((source) => <option key={source} value={source} />)}</datalist>
-        </label>
+        <div className="sm:col-span-2">
+          <div className="flex items-center justify-between gap-3">
+            <label htmlFor="other-income-source" className="text-sm font-medium text-gray-700">Source *</label>
+            {sources && (
+              <button type="button" onClick={() => setEditingSources(!editingSources)} aria-expanded={editingSources} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-green-700 hover:bg-green-50">
+                <Pencil className="h-3.5 w-3.5" />{editingSources ? 'Done editing choices' : 'Edit choices'}
+              </button>
+            )}
+          </div>
+          <input id="other-income-source" list="other-income-sources" required maxLength={200} value={form.source} onChange={(event) => setForm({ ...form, source: event.target.value })} placeholder="e.g., Donation from the municipality" className={inputClass} />
+          <datalist id="other-income-sources">{sourceNames.map((source) => <option key={source} value={source} />)}</datalist>
+          {sources && form.source.trim() !== '' && !isChoice(form.source) && (
+            <button type="button" onClick={() => void addSource(form.source)} disabled={sourceBusy} className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-green-700 hover:underline disabled:opacity-50">
+              <Plus className="h-3.5 w-3.5" />Add "{form.source.trim().replace(/\s+/g, ' ')}" to the choices
+            </button>
+          )}
+          {sourcesError && <p className="mt-1 text-xs text-gray-500">{sourcesError} The usual choices are suggested; any source may still be typed.</p>}
+          {editingSources && sources && (
+            <div className="mt-2 rounded-xl border border-gray-200 bg-gray-50 p-3">
+              <p className="text-xs text-gray-600">The choices shown under Source. Removing one does not change the entries already recorded with it.</p>
+              {sources.length === 0 ? <p className="mt-2 text-sm text-gray-500">No choices yet.</p> : (
+                <ul className="mt-2 flex flex-wrap gap-2">
+                  {sources.map((source) => (
+                    <li key={source.id} className="inline-flex items-center gap-1 rounded-full border border-gray-300 bg-white py-1 pl-3 pr-1 text-sm text-gray-800">
+                      {source.name}
+                      <button type="button" onClick={() => void removeSource(source)} disabled={sourceBusy} className="rounded-full p-1 text-gray-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-50" aria-label={`Remove the choice ${source.name}`} title="Remove this choice">
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="mt-3 flex gap-2">
+                <input aria-label="New choice" maxLength={200} value={newSource} onChange={(event) => setNewSource(event.target.value)}
+                  onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void addSource(newSource); } }}
+                  placeholder="New choice, e.g., Sale of rice straw" className={`${inputClass.replace("mt-1 ", "")} bg-white`} />
+                <button type="button" onClick={() => void addSource(newSource)} disabled={sourceBusy || newSource.trim() === ''} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-green-600 bg-white px-3 text-sm font-semibold text-green-700 hover:bg-green-50 disabled:cursor-not-allowed disabled:opacity-50">
+                  <Plus className="h-4 w-4" />Add
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
         <label className="text-sm font-medium text-gray-700">Reference / OR No. <span className="font-normal text-gray-500">(optional)</span>
           <input maxLength={100} value={form.reference} onChange={(event) => setForm({ ...form, reference: event.target.value })} className={inputClass} />
         </label>

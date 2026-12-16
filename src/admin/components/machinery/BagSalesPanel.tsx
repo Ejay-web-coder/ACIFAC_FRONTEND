@@ -62,11 +62,11 @@ function BagSaleModal({ sale, available, lastSale, onClose, onSaved }: {
   };
 
   return (
-    <Modal title={sale ? 'Edit Bag Sale' : 'Record Bag Sale'} description="Bags of palay from harvest fees sold by the cooperative, at the price of the day." onClose={onClose}
+    <Modal title={sale ? 'Edit Bag Sale' : 'Record Bag Sale'} description="Bags of palay from the hunos of harvests, sold by the cooperative at the price of the day." onClose={onClose}
       footer={<><button type="button" onClick={onClose} className={secondaryButton}>Cancel</button><button type="submit" form="bag-sale-form" disabled={saving || available <= 0} className={primaryButton}>{saving ? 'Saving…' : 'Save sale'}</button></>}>
       <form id="bag-sale-form" onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <p className={`sm:col-span-2 rounded-xl p-3 text-sm ${available > 0 ? 'bg-green-50 text-green-900' : 'bg-amber-50 text-amber-900'}`}>
-          {available > 0 ? <><strong>{bags(available)}</strong> on hand{sale ? ', counting this sale' : ''}.</> : 'No bags on hand. Bags come in when a harvest fee is paid under Services.'}
+          {available > 0 ? <><strong>{bags(available)}</strong> on hand{sale ? ', counting this sale' : ''}.</> : 'No bags on hand. Bags come in with the hunos of each harvest recorded under Services.'}
         </p>
         <label className={labelClass}>Bags sold
           <input required inputMode="decimal" value={form.bags} onChange={(event) => set('bags', event.target.value)} className={inputClass} placeholder="e.g. 10" aria-invalid={tooMany} />
@@ -114,7 +114,7 @@ export function BagSalesPanel() {
     const timer = window.setTimeout(() => { void load(); }, filters.search ? 300 : 0);
     return () => window.clearTimeout(timer);
   }, [load, filters.search]);
-  // Bags come in with harvest fee payments and go out with sales.
+  // Bags come in with the hunos of each harvest and go out with sales.
   useLiveRefresh(['machinery_bag_sales', 'machinery_services', 'machinery_service_payments'], () => { void load(); });
 
   const sales = data?.sales ?? [];
@@ -144,19 +144,19 @@ export function BagSalesPanel() {
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
         <StatCard label="Bags on hand" value={stock ? bags(stock.onHand) : '—'} icon={Package} tone="dark" loading={!data} detail="Received less sold" />
-        <StatCard label="Received from harvest fees" value={stock ? bags(stock.received) : '—'} icon={Wheat} loading={!data} detail="Harvest fees paid, in bags" />
+        <StatCard label="Received as hunos" value={stock ? bags(stock.received) : '—'} icon={Wheat} loading={!data} detail="The hunos of each harvest" />
         <StatCard label="Sold" value={stock ? bags(stock.sold) : '—'} icon={Coins} tone="soft" loading={!data} detail="All sales" />
-        <StatCard label="Still to collect" value={stock ? bags(stock.toCollect) : '—'} icon={Hourglass} tone="warning" loading={!data} detail="Unpaid harvest fees" />
+        <StatCard label="Still to collect" value={stock ? bags(stock.toCollect) : '—'} icon={Hourglass} tone="warning" loading={!data} detail="Older harvests with a peso fee not yet paid" />
       </div>
       {stock && stock.onHand < 0 && (
         <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          More bags are sold than received. A harvest fee payment was probably voided after its bags were sold; check the payments under Services or the sales below.
+          More bags are sold than received. A harvest's hunos was probably lowered or the harvest deleted after its bags were sold; check the harvests under Services or the sales below.
         </p>
       )}
 
       <SectionCard
         title="Bag sales"
-        description="Palay the cooperative received as harvest fees and sold. Each sale keeps the price per bag of its day."
+        description="Palay the cooperative received as hunos and sold. Each sale keeps the price per bag of its day."
         actions={<button type="button" onClick={() => setEditing(null)} className={primaryButton}><Plus className="h-4 w-4" />Record Sale</button>}
         bodyClassName="p-0"
       >

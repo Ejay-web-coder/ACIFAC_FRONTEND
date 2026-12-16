@@ -1,6 +1,6 @@
-import { useMemo, useEffect, useState } from 'react';
+import { useMemo, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, Plus, Edit, RotateCcw, Eye, X, Users, UserPlus, UserX, PiggyBank, ChevronDown, Award, IdCard } from 'lucide-react';
+import { Search, Plus, Edit, RotateCcw, Eye, X, Users, UserPlus, UserX, PiggyBank, ChevronDown, Award, IdCard, Pencil, Trash2 } from 'lucide-react';
 import { PrintIdCardsModal } from '../components/idcard/PrintIdCardsModal';
 import { MemberIdCardPanel } from '../components/idcard/MemberIdCardPanel';
 import { EmptyState, ListSkeleton, Pagination, StatCard, StatusBadge } from '../../app/components/common/UiKit';
@@ -13,9 +13,10 @@ import { TerminationModal, terminationSummary } from '../components/TerminationM
 import { LoyaltyAwards } from '../components/loyalty/LoyaltyAwards';
 import { ParticipationProfile } from '../../app/components/attendance/ParticipationProfile';
 import { openProtectedFile, errorMessage } from '../../lib/api';
+import { confirmAction } from '../../app/components/common/ConfirmDialog';
 import { fetchProtectedImage } from '../../lib/profilePhoto';
 import { useLiveRefresh } from '../../lib/liveUpdates';
-import { memberDocumentPath, addShareContributionRequest, terminateMemberRequest, type MemberTermination, createMemberRequest, fetchArchivedMembers, fetchMemberRequest, fetchMemberStatistics, fetchMembers, replaceMemberDocumentsRequest, restoreMemberRequest, updateMemberRequest } from '../services/membersApi';
+import { memberDocumentPath, addShareContributionRequest, updateShareContributionRequest, deleteShareContributionRequest, type ShareContribution, type ShareDetails, terminateMemberRequest, type MemberTermination, createMemberRequest, fetchArchivedMembers, fetchMemberRequest, fetchMemberStatistics, fetchMembers, replaceMemberDocumentsRequest, restoreMemberRequest, updateMemberRequest } from '../services/membersApi';
 import { dateOnlyToday, formatDate, formatDateTime } from '../../utils/dateTime';
 
 // Membership Policy: a member who resigned cannot come back as a member. A
@@ -48,25 +49,7 @@ export interface Member {
   signatureCount?: number;
   createdAt?: string;
   updatedAt?: string;
-  shareDetails?: {
-    contributions: Array<{
-      id: number;
-      memberId: number;
-      amount: number;
-      contributionDate: string;
-      paymentMethod: string | null;
-      referenceNumber: string | null;
-      notes: string;
-      createdAt: string;
-      recordedBy: number | null;
-      recordedByName: string | null;
-    }>;
-    total: number;
-    maximum: number;
-    remaining: number;
-    /** The cooperative's total share capital; maximum is 10% of it, the same for every member. */
-    cooperativeTotal?: number;
-  };
+  shareDetails?: ShareDetails;
   profile?: {
     suffix?: string;
     lastName?: string;
@@ -135,6 +118,13 @@ export function MembershipManagement({ userRole }: MembershipManagementProps) {
   const [memberPicture, setMemberPicture] = useState<string | null>(null);
   const [showShareContributionModal, setShowShareContributionModal] = useState(false);
   const [shareContributionForm, setShareContributionForm] = useState({ amount: '', contributionDate: dateOnlyToday(), notes: '' });
+  // The contribution being corrected (null: a new one is added).
+  const [editingContribution, setEditingContribution] = useState<ShareContribution | null>(null);
+  // On a slow connection Save could be clicked again before the first save came back, recording the
+  // contribution twice: the ref stops a second save at once, the state shows Saving... on the button.
+  const savingContributionRef = useRef(false);
+  const [savingContribution, setSavingContribution] = useState(false);
+  const [deletingContributionId, setDeletingContributionId] = useState<number | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
@@ -202,20 +192,78 @@ export function MembershipManagement({ userRole }: MembershipManagementProps) {
   const memberPages = usePagination(filteredMembers, { resetKey: `${searchTerm}|${showArchivedMembers}` });
 
   const canEdit = userRole === 'admin';
+  // A terminated member's contributions are kept as they were.
+  const canChangeContributions = canEdit && selectedMember?.status !== 'archived';
+  // What is left under the member's share limit; a corrected contribution may also use what it already is.
+  const contributionLimit = Math.round(((selectedMember?.shareDetails?.remaining || 0) + (editingContribution?.amount || 0)) * 100) / 100;
 
-  const handleAddShareContribution = async (event: React.FormEvent) => {
+  const blankContributionForm = () => ({ amount: '', contributionDate: dateOnlyToday(), notes: '' });
+
+  // The member's new share details, if that member is still the one shown.
+  const showShareDetails = (memberId: number, details: ShareDetails) => {
+    setSelectedMember((current) => current && current.id === memberId ? { ...current, shareCapital: details.total, shareDetails: details } : current);
+  };
+  // After a refused change (e.g. deleted already by another admin), show the contributions as they are now.
+  const reloadShareDetails = (memberId: number) => {
+    void fetchMemberRequest(memberId).then(({ data }) => { if (data.shareDetails) showShareDetails(memberId, data.shareDetails); }).catch(() => undefined);
+  };
+
+  const openAddContribution = () => {
+    if (editingContribution) setShareContributionForm(blankContributionForm());
+    setEditingContribution(null);
+    setShowShareContributionModal(true);
+  };
+
+  const openEditContribution = (contribution: ShareContribution) => {
+    setEditingContribution(contribution);
+    setShareContributionForm({ amount: String(contribution.amount), contributionDate: contribution.contributionDate.slice(0, 10), notes: contribution.notes || '' });
+    setShowShareContributionModal(true);
+  };
+
+  const handleSaveShareContribution = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!selectedMember) return;
+    if (!selectedMember || savingContributionRef.current) return;
+    savingContributionRef.current = true;
+    setSavingContribution(true);
+    const memberId = selectedMember.id;
+    const editing = editingContribution;
     try {
-      const amount = Number(shareContributionForm.amount);
-      const response = await addShareContributionRequest(selectedMember.id, { amount, contributionDate: shareContributionForm.contributionDate, notes: shareContributionForm.notes });
-      setSelectedMember((current) => current ? { ...current, shareCapital: response.data.total, shareDetails: response.data } : current);
+      const payload = { amount: Number(shareContributionForm.amount), contributionDate: shareContributionForm.contributionDate, notes: shareContributionForm.notes };
+      const response = editing
+        ? await updateShareContributionRequest(memberId, editing.id, payload)
+        : await addShareContributionRequest(memberId, payload);
+      showShareDetails(memberId, response.data);
       void loadMembers();
-      setShareContributionForm({ amount: '', contributionDate: dateOnlyToday(), notes: '' });
+      setShareContributionForm(blankContributionForm());
+      setEditingContribution(null);
       setShowShareContributionModal(false);
-      toast.success('Share contribution recorded.');
+      toast.success(editing ? 'Share contribution updated.' : 'Share contribution recorded.');
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Unable to record share contribution.');
+      toast.error(errorMessage(error, editing ? 'Unable to update the share contribution.' : 'Unable to record share contribution.'));
+      if (editing) reloadShareDetails(memberId);
+    } finally {
+      savingContributionRef.current = false;
+      setSavingContribution(false);
+    }
+  };
+
+  const handleDeleteShareContribution = async (contribution: ShareContribution) => {
+    if (!selectedMember || deletingContributionId !== null) return;
+    const memberId = selectedMember.id;
+    const amount = `₱${contribution.amount.toLocaleString('en-PH', { minimumFractionDigits: 2 })}`;
+    const recorded = contribution.recordedByName ? ` recorded by ${contribution.recordedByName}` : '';
+    if (!(await confirmAction(`Delete the ${amount} contribution of ${formatDate(contribution.contributionDate)}${recorded}? ${selectedMember.name}'s share capital goes down by ${amount}.`, { confirmLabel: 'Delete', danger: true }))) return;
+    setDeletingContributionId(contribution.id);
+    try {
+      const response = await deleteShareContributionRequest(memberId, contribution.id);
+      showShareDetails(memberId, response.data);
+      void loadMembers();
+      toast.success('Share contribution deleted.');
+    } catch (error) {
+      toast.error(errorMessage(error, 'Unable to delete the share contribution.'));
+      reloadShareDetails(memberId);
+    } finally {
+      setDeletingContributionId(null);
     }
   };
 
@@ -669,7 +717,7 @@ export function MembershipManagement({ userRole }: MembershipManagementProps) {
                     <h3 className="text-lg font-bold text-green-900">Share Details</h3>
                     <p className="mt-1 text-sm text-green-800">Installment contributions. Every member has the same maximum: 10% of the cooperative's total share capital{selectedMember.shareDetails?.cooperativeTotal !== undefined ? ` (₱${selectedMember.shareDetails.cooperativeTotal.toLocaleString('en-PH', { minimumFractionDigits: 2 })} now)` : ''}.</p>
                   </div>
-                  {canEdit && <button type="button" onClick={() => setShowShareContributionModal(true)} className="inline-flex items-center gap-2 rounded-xl bg-green-600 px-3 py-2 text-sm font-medium text-white hover:bg-green-700"><Plus className="h-4 w-4" />Add Contribution</button>}
+                  {canEdit && <button type="button" onClick={openAddContribution} className="inline-flex items-center gap-2 rounded-xl bg-green-600 px-3 py-2 text-sm font-medium text-white hover:bg-green-700"><Plus className="h-4 w-4" />Add Contribution</button>}
                 </div>
                 {selectedMember.shareDetails ? (
                   <>
@@ -683,7 +731,10 @@ export function MembershipManagement({ userRole }: MembershipManagementProps) {
                     <p className="mt-2 text-xs text-green-800">{Math.min(100, (selectedMember.shareDetails.total / selectedMember.shareDetails.maximum) * 100).toFixed(1)}% of maximum share contribution</p>
                     <h4 className="mt-5 font-semibold text-gray-900">Contribution History</h4>
                     <div className="mt-2 max-h-72 overflow-auto rounded-lg border border-green-100 bg-white">
-                      <table className="min-w-full text-sm"><thead className="sticky top-0 bg-green-100"><tr><th className="px-3 py-2 text-left font-semibold text-gray-700">Date</th><th className="px-3 py-2 text-left font-semibold text-gray-700">Amount</th><th className="px-3 py-2 text-left font-semibold text-gray-700">Payment Method</th><th className="px-3 py-2 text-left font-semibold text-gray-700">Reference</th><th className="px-3 py-2 text-left font-semibold text-gray-700">Recorded By</th></tr></thead><tbody className="divide-y divide-gray-100">{selectedMember.shareDetails.contributions.map((contribution) => <tr key={contribution.id}><td className="px-3 py-2 whitespace-nowrap">{formatDate(contribution.contributionDate)}</td><td className="px-3 py-2 font-medium text-green-700">₱{contribution.amount.toLocaleString('en-PH', { minimumFractionDigits: 2 })}</td><td className="px-3 py-2">{contribution.paymentMethod || ''}</td><td className="px-3 py-2">{contribution.referenceNumber || ''}</td><td className="px-3 py-2">{contribution.recordedByName || ''}</td></tr>)}{selectedMember.shareDetails.contributions.length === 0 && <tr><td colSpan={5} className="px-3 py-6 text-center text-gray-500">No share contributions recorded.</td></tr>}</tbody></table>
+                      <table className="min-w-full text-sm"><thead className="sticky top-0 bg-green-100"><tr><th className="px-3 py-2 text-left font-semibold text-gray-700">Date</th><th className="px-3 py-2 text-left font-semibold text-gray-700">Amount</th><th className="px-3 py-2 text-left font-semibold text-gray-700">Payment Method</th><th className="px-3 py-2 text-left font-semibold text-gray-700">Reference</th><th className="px-3 py-2 text-left font-semibold text-gray-700">Recorded By</th>{canChangeContributions && <th className="px-3 py-2 text-right font-semibold text-gray-700">Actions</th>}</tr></thead><tbody className="divide-y divide-gray-100">{selectedMember.shareDetails.contributions.map((contribution) => <tr key={contribution.id}><td className="px-3 py-2 whitespace-nowrap">{formatDate(contribution.contributionDate)}</td><td className="px-3 py-2 font-medium text-green-700">₱{contribution.amount.toLocaleString('en-PH', { minimumFractionDigits: 2 })}</td><td className="px-3 py-2">{contribution.paymentMethod || ''}</td><td className="px-3 py-2">{contribution.referenceNumber || ''}</td><td className="px-3 py-2">{contribution.recordedByName || ''}</td>{canChangeContributions && <td className="px-3 py-2 text-right whitespace-nowrap">{contribution.fromDues || contribution.loanNumber
+                        // Part of a dues payment or a loan release: corrected there, not here.
+                        ? <span className="text-xs text-gray-500" title="Recorded with another record, so it is not changed here.">{contribution.fromDues ? 'Meeting dues' : `Loan ${contribution.loanNumber} CBU`}</span>
+                        : <span className="inline-flex gap-1"><button type="button" onClick={() => openEditContribution(contribution)} disabled={deletingContributionId === contribution.id} className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-gray-600 hover:bg-green-50 hover:text-green-700 disabled:opacity-50" aria-label={`Edit the contribution of ${formatDate(contribution.contributionDate)}`} title="Edit"><Pencil className="h-4 w-4" /></button><button type="button" onClick={() => void handleDeleteShareContribution(contribution)} disabled={deletingContributionId !== null} className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-gray-600 hover:bg-red-50 hover:text-red-600 disabled:opacity-50" aria-label={`Delete the contribution of ${formatDate(contribution.contributionDate)}`} title="Delete"><Trash2 className="h-4 w-4" /></button></span>}</td>}</tr>)}{selectedMember.shareDetails.contributions.length === 0 && <tr><td colSpan={canChangeContributions ? 6 : 5} className="px-3 py-6 text-center text-gray-500">No share contributions recorded.</td></tr>}</tbody></table>
                     </div>
                   </>
                 ) : <p className="mt-4 text-sm text-gray-500">Share contribution history is unavailable.</p>}
@@ -718,13 +769,15 @@ export function MembershipManagement({ userRole }: MembershipManagementProps) {
       {showShareContributionModal && selectedMember && (
         <div className="acf-modal fixed inset-0 z-[60] flex items-center justify-center bg-gray-900/50 p-4">
           <div className="w-full max-w-lg rounded-xl bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-gray-200 p-5"><div><h2 className="text-xl font-bold text-gray-900">Add Share Contribution</h2><p className="mt-1 text-sm text-gray-600">{selectedMember.name}</p></div><button type="button" onClick={() => setShowShareContributionModal(false)} className="rounded-lg p-2 text-gray-400 hover:bg-gray-100" aria-label="Close contribution form"><X className="h-5 w-5" /></button></div>
-            <form onSubmit={handleAddShareContribution} className="space-y-4 p-5">
-              <div className="rounded-lg bg-green-50 p-3 text-sm text-green-800">Remaining share limit: <strong>₱{(selectedMember.shareDetails?.remaining || 0).toLocaleString('en-PH', { minimumFractionDigits: 2 })}</strong></div>
-              <label className="block text-sm font-medium text-gray-700">Contribution Amount<input required type="number" min="0.01" max={selectedMember.shareDetails?.remaining || 0} step="0.01" value={shareContributionForm.amount} onChange={(event) => setShareContributionForm((current) => ({ ...current, amount: event.target.value }))} className="mt-1 w-full rounded-xl border border-gray-300 px-3 py-2" /></label>
+            <div className="flex items-center justify-between border-b border-gray-200 p-5"><div><h2 className="text-xl font-bold text-gray-900">{editingContribution ? 'Edit Share Contribution' : 'Add Share Contribution'}</h2><p className="mt-1 text-sm text-gray-600">{selectedMember.name}</p></div><button type="button" onClick={() => setShowShareContributionModal(false)} className="rounded-lg p-2 text-gray-400 hover:bg-gray-100" aria-label="Close contribution form"><X className="h-5 w-5" /></button></div>
+            <form onSubmit={handleSaveShareContribution} className="space-y-4 p-5">
+              {editingContribution
+                ? <div className="rounded-lg bg-green-50 p-3 text-sm text-green-800">Recorded as <strong>₱{editingContribution.amount.toLocaleString('en-PH', { minimumFractionDigits: 2 })}</strong> on {formatDate(editingContribution.contributionDate)}. Within the share limit, this contribution can be at most <strong>₱{contributionLimit.toLocaleString('en-PH', { minimumFractionDigits: 2 })}</strong>.</div>
+                : <div className="rounded-lg bg-green-50 p-3 text-sm text-green-800">Remaining share limit: <strong>₱{contributionLimit.toLocaleString('en-PH', { minimumFractionDigits: 2 })}</strong></div>}
+              <label className="block text-sm font-medium text-gray-700">Contribution Amount<input required type="number" min="0.01" max={contributionLimit} step="0.01" value={shareContributionForm.amount} onChange={(event) => setShareContributionForm((current) => ({ ...current, amount: event.target.value }))} className="mt-1 w-full rounded-xl border border-gray-300 px-3 py-2" /></label>
               <label className="block text-sm font-medium text-gray-700">Contribution Date<input required type="date" value={shareContributionForm.contributionDate} onChange={(event) => setShareContributionForm((current) => ({ ...current, contributionDate: event.target.value }))} className="mt-1 w-full rounded-xl border border-gray-300 px-3 py-2" /></label>
               <label className="block text-sm font-medium text-gray-700">Notes<textarea value={shareContributionForm.notes} onChange={(event) => setShareContributionForm((current) => ({ ...current, notes: event.target.value }))} className="mt-1 w-full rounded-xl border border-gray-300 px-3 py-2" rows={3} /></label>
-              <div className="flex justify-end gap-3 border-t border-gray-200 pt-4"><button type="button" onClick={() => setShowShareContributionModal(false)} className="rounded-lg bg-gray-100 px-4 py-2 font-medium text-gray-700 hover:bg-gray-200">Cancel</button><button type="submit" className="rounded-xl bg-green-600 px-4 py-2 font-medium text-white hover:bg-green-700">Save Contribution</button></div>
+              <div className="flex justify-end gap-3 border-t border-gray-200 pt-4"><button type="button" onClick={() => setShowShareContributionModal(false)} className="rounded-lg bg-gray-100 px-4 py-2 font-medium text-gray-700 hover:bg-gray-200">Cancel</button><button type="submit" disabled={savingContribution} className="rounded-xl bg-green-600 px-4 py-2 font-medium text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-60">{savingContribution ? 'Saving...' : editingContribution ? 'Save Changes' : 'Save Contribution'}</button></div>
             </form>
           </div>
         </div>
