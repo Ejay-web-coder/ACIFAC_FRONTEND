@@ -873,6 +873,9 @@ export interface AdminDashboardData {
   stats: {
     /** Active members. */
     totalMembers: number;
+    /** Active members by gender (absent from an older backend); the rest have none recorded. */
+    maleMembers?: number;
+    femaleMembers?: number;
     /** Members (terminated ones left out) with a login account, and without one. */
     registeredMembers: number;
     unregisteredMembers: number;

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { StatusBadge } from '../../../app/components/common/UiKit';
-import { CONDITION_LABELS, paidInHunos, type MachineCondition, type PaymentStatus, type ServiceUnit } from '../../../app/services/machineryApi';
+import { CONDITION_LABELS, CROP_LABELS, paidInHunos, type Crop, type MachineCondition, type PaymentStatus, type ServiceUnit } from '../../../app/services/machineryApi';
 
 export const inputClass = 'mt-1 w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-600 disabled:bg-gray-50';
 export const labelClass = 'block text-sm font-medium text-gray-700';
@@ -12,6 +12,12 @@ export const secondaryButton = 'inline-flex min-h-10 items-center justify-center
 export const peso = (value: number | null | undefined) => `₱${Number(value ?? 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const hectares = (value: number | null | undefined) => `${Number(value ?? 0).toLocaleString('en-PH', { maximumFractionDigits: 4 })} ha`;
 export const bags = (value: number | null | undefined) => `${Number(value ?? 0).toLocaleString('en-PH', { maximumFractionDigits: 2 })} bags`;
+
+/** Rice or corn, beside a harvest, a harvesting rate or a bag sale. */
+export function CropBadge({ crop, className = '' }: { crop: Crop | null | undefined; className?: string }) {
+  if (!crop) return null;
+  return <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${crop === 'corn' ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'} ${className}`}>{CROP_LABELS[crop]}</span>;
+}
 
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const periodLabel = (period: string) => `${period} cropping`;

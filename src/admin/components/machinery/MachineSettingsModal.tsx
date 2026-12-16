@@ -3,12 +3,12 @@ import { CalendarX, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Machinery } from '../../../app/services/authApi';
 import {
-  CONDITION_LABELS, SEASON_LABELS, UNIT_LABELS, createRate, deleteRate, fetchRates, rateLabel, updateMachine, updateRate,
-  type MachineCondition, type PricingMode, type ServiceRate, type ServiceUnit,
+  CONDITION_LABELS, CROPS, CROP_LABELS, SEASON_LABELS, UNIT_LABELS, createRate, deleteRate, fetchRates, isBagUnit, rateLabel, updateMachine, updateRate,
+  type Crop, type MachineCondition, type PricingMode, type ServiceRate, type ServiceUnit,
 } from '../../../app/services/machineryApi';
 import { errorMessage } from '../../../lib/api';
 import { formatDate } from '../../../utils/dateTime';
-import { Modal, inputClass, labelClass, primaryButton, secondaryButton } from './shared';
+import { CropBadge, Modal, inputClass, labelClass, primaryButton, secondaryButton } from './shared';
 import { confirmAction } from '../../../app/components/common/ConfirmDialog';
 
 export function MachineSettingsModal({ machine, machinery, onClose, onChanged }: { machine: Machinery; machinery: Machinery[]; onClose: () => void; onChanged: () => void }) {
@@ -25,8 +25,9 @@ export function MachineSettingsModal({ machine, machinery, onClose, onChanged }:
     nextMaintenance: machine.nextMaintenance ?? '',
   });
   const [rates, setRates] = useState<ServiceRate[]>([]);
-  // season '' = all year; harvesting has a dry-season and a wet-season rate (Combined Harvester Policy).
-  const [rateForm, setRateForm] = useState({ serviceType: '', unit: 'per_ha' as ServiceUnit, season: '' as '' | 'dry' | 'wet', memberRate: '', nonMemberRate: '', effectiveFrom: '', effectiveTo: '' });
+  // season '' = all year; harvesting has a dry-season and a wet-season rate (Combined Harvester Policy),
+  // for rice and for corn, each crop with its own rates.
+  const [rateForm, setRateForm] = useState({ serviceType: '', unit: 'per_ha' as ServiceUnit, season: '' as '' | 'dry' | 'wet', crop: 'rice' as Crop, memberRate: '', nonMemberRate: '', effectiveFrom: '', effectiveTo: '' });
   const [busy, setBusy] = useState(false);
   const implementsList = machinery.filter((row) => row.parentMachineryId === machine.id);
   // Only main machines can take implements, and a machine with implements stays a main machine.
@@ -74,8 +75,8 @@ export function MachineSettingsModal({ machine, machinery, onClose, onChanged }:
     event.preventDefault();
     setBusy(true);
     try {
-      await createRate(machine.id, { ...rateForm, serviceType: rateForm.serviceType.trim(), season: rateForm.season || null, nonMemberRate: rateForm.nonMemberRate || rateForm.memberRate, effectiveTo: rateForm.effectiveTo || null });
-      toast.success('Rate added', { description: 'An open rate for the same service now ends the day before.' });
+      await createRate(machine.id, { ...rateForm, serviceType: rateForm.serviceType.trim(), season: rateForm.season || null, crop: isBagUnit(rateForm.unit) ? rateForm.crop : null, nonMemberRate: rateForm.nonMemberRate || rateForm.memberRate, effectiveTo: rateForm.effectiveTo || null });
+      toast.success('Rate added', { description: `An open rate for the same service${isBagUnit(rateForm.unit) ? ` and crop (${CROP_LABELS[rateForm.crop].toLowerCase()})` : ''} now ends the day before.` });
       setRateForm((current) => ({ ...current, memberRate: '', nonMemberRate: '', effectiveFrom: '', effectiveTo: '' }));
       loadRates();
     } catch (error) {
@@ -85,8 +86,10 @@ export function MachineSettingsModal({ machine, machinery, onClose, onChanged }:
     }
   };
 
+  const rateName = (rate: ServiceRate) => `${rate.serviceType}${rate.crop ? ` (${CROP_LABELS[rate.crop].toLowerCase()})` : ''}`;
+
   const endRate = async (rate: ServiceRate) => {
-    const effectiveTo = window.prompt(`Last day the ${rate.serviceType} rate applies (YYYY-MM-DD):`, rate.effectiveTo ?? '');
+    const effectiveTo = window.prompt(`Last day the ${rateName(rate)} rate applies (YYYY-MM-DD):`, rate.effectiveTo ?? '');
     if (effectiveTo === null) return;
     try {
       await updateRate(rate.id, { effectiveTo: effectiveTo.trim() || null });
@@ -98,7 +101,7 @@ export function MachineSettingsModal({ machine, machinery, onClose, onChanged }:
   };
 
   const removeRate = async (rate: ServiceRate) => {
-    if (!(await confirmAction(`Delete the ${rate.serviceType} rate from ${formatDate(rate.effectiveFrom)}?`, { confirmLabel: 'Delete', danger: true }))) return;
+    if (!(await confirmAction(`Delete the ${rateName(rate)} rate from ${formatDate(rate.effectiveFrom)}?`, { confirmLabel: 'Delete', danger: true }))) return;
     try {
       await deleteRate(rate.id);
       toast.success('Rate deleted');
@@ -173,14 +176,16 @@ export function MachineSettingsModal({ machine, machinery, onClose, onChanged }:
           <tbody className="divide-y divide-gray-100">
             {rates.map((rate) => (
               <tr key={rate.id}>
-                <td className="px-3 py-2 font-medium text-gray-900">{rate.serviceType}{rate.season && <span className="block text-xs font-normal text-gray-500">{SEASON_LABELS[rate.season]}</span>}</td>
+                <td className="px-3 py-2 font-medium text-gray-900">{rate.serviceType}
+                  <CropBadge crop={rate.crop} className="ml-1.5" />
+                  {rate.season && <span className="block text-xs font-normal text-gray-500">{SEASON_LABELS[rate.season]}</span>}</td>
                 <td className="whitespace-nowrap px-3 py-2 tabular-nums">{rateLabel(rate.unit, rate.memberRate)}</td>
                 <td className="whitespace-nowrap px-3 py-2 tabular-nums">{rateLabel(rate.unit, rate.nonMemberRate)}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-gray-600">{formatDate(rate.effectiveFrom, true)} – {rate.effectiveTo ? formatDate(rate.effectiveTo, true) : 'onwards'}</td>
                 <td className="px-3 py-2 text-right tabular-nums text-gray-600">{rate.servicesUsingRate}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-right">
-                  <button type="button" onClick={() => void endRate(rate)} className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-800" aria-label={`Set end date of ${rate.serviceType} rate`} title="Set end date"><CalendarX className="h-4 w-4" /></button>
-                  {rate.servicesUsingRate === 0 && <button type="button" onClick={() => void removeRate(rate)} className="rounded-lg p-1.5 text-gray-500 hover:bg-red-50 hover:text-red-700" aria-label={`Delete ${rate.serviceType} rate`}><Trash2 className="h-4 w-4" /></button>}
+                  <button type="button" onClick={() => void endRate(rate)} className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-800" aria-label={`Set end date of ${rateName(rate)} rate`} title="Set end date"><CalendarX className="h-4 w-4" /></button>
+                  {rate.servicesUsingRate === 0 && <button type="button" onClick={() => void removeRate(rate)} className="rounded-lg p-1.5 text-gray-500 hover:bg-red-50 hover:text-red-700" aria-label={`Delete ${rateName(rate)} rate`}><Trash2 className="h-4 w-4" /></button>}
                 </td>
               </tr>
             ))}
@@ -214,6 +219,13 @@ export function MachineSettingsModal({ machine, machinery, onClose, onChanged }:
             {(Object.keys(UNIT_LABELS) as ServiceUnit[]).map((unit) => <option key={unit} value={unit}>{UNIT_LABELS[unit]}</option>)}
           </select>
         </label>
+        {isBagUnit(rateForm.unit) && (
+          <label className={labelClass}>Crop
+            <select value={rateForm.crop} onChange={(event) => setRateForm({ ...rateForm, crop: event.target.value as Crop })} className={inputClass}>
+              {CROPS.map((crop) => <option key={crop} value={crop}>{CROP_LABELS[crop]}</option>)}
+            </select>
+          </label>
+        )}
         <label className={labelClass}>Member rate
           <input required inputMode="decimal" value={rateForm.memberRate} onChange={(event) => setRateForm({ ...rateForm, memberRate: event.target.value })} className={inputClass} placeholder={rateForm.unit === 'per_100_bags' || rateForm.unit === 'bags_per_ha' ? 'bags' : '₱'} />
         </label>
@@ -226,7 +238,7 @@ export function MachineSettingsModal({ machine, machinery, onClose, onChanged }:
         <label className={labelClass}>To (optional)
           <input type="date" min={rateForm.effectiveFrom || undefined} value={rateForm.effectiveTo} onChange={(event) => setRateForm({ ...rateForm, effectiveTo: event.target.value })} className={inputClass} />
         </label>
-        <p className="col-span-2 text-xs text-gray-500 lg:col-span-6">A new rate ends the open rate of the same service and season the day before it starts. Harvesting: dry season in bags per 100 harvested, wet season in bags per hectare.</p>
+        <p className={`col-span-2 text-xs text-gray-500 ${isBagUnit(rateForm.unit) ? 'lg:col-span-5' : 'lg:col-span-6'}`}>A new rate ends the open rate of the same service and season the day before it starts. Harvesting: dry season in bags per 100 harvested, wet season in bags per hectare; rice and corn each have their own rates.</p>
         <div className="col-span-2 flex justify-end"><button type="submit" disabled={busy} className={primaryButton}>Add rate</button></div>
       </form>
     </Modal>

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { amountText, areaText, deliveryText, fileBaseName, machineTitle, monthsText, priceText, slashDate, STATUS_TEXT } from '../../src/admin/components/machinery/philmechExport'
+import { amountText, areaText, deliveryText, fileBaseName, machineTitle, monthsText, priceText, rateText, slashDate, STATUS_TEXT } from '../../src/admin/components/machinery/philmechExport'
 import type { PhilmechReport, ReportMachine } from '../../src/app/services/machineryApi'
 
 const report = (changes: Partial<PhilmechReport> = {}) => ({ year: 2026, croppingPeriod: '1st', fromMonth: 1, toMonth: 7, ...changes }) as PhilmechReport
@@ -33,5 +33,18 @@ describe('PhilMech report export (amountText, slashDate, monthsText)', () => {
     expect(machineTitle({ name: 'Tractor with Rotavator' } as ReportMachine, 1)).toBe('2. TRACTOR WITH ROTAVATOR')
     expect(STATUS_TEXT.always_repair).toBe('ALWAYS REPAIR')
     expect(fileBaseName(report())).toBe('philmech-report-2026-1st-cropping')
+  })
+})
+
+describe('PhilMech report rates of rice and corn (rateText)', () => {
+  const rate = (crop: 'rice' | 'corn', memberRate: number) => ({ serviceType: 'Harvesting', unit: 'per_100_bags' as const, season: 'dry' as const, crop, memberRate, nonMemberRate: memberRate + 1, effectiveFrom: '2026-01-01', effectiveTo: null })
+
+  test('a machine that harvests only rice prints its rate as before', () => {
+    expect(rateText({ rates: [rate('rice', 9)] } as unknown as ReportMachine, true)).toBe('9 bags/100 bags')
+  })
+
+  test('a machine with rice and corn rates names each crop', () => {
+    expect(rateText({ rates: [rate('rice', 9), rate('corn', 7)] } as unknown as ReportMachine, true))
+      .toBe('Harvesting (rice, dry season): 9 bags/100 bags; Harvesting (corn, dry season): 7 bags/100 bags')
   })
 })

@@ -3,8 +3,8 @@ import { Calculator, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { searchMembers, type Machinery, type MachineryOperation, type MemberSuggestion, type RentalRequest } from '../../../app/services/authApi';
 import {
-  CROPPING_PERIODS, SEASON_LABELS, createService, fetchRates, isBagUnit, paidInHunos, quoteService, rateLabel, seasonForDate, updateService,
-  type ClientCategory, type CroppingPeriod, type MachineryService, type Season, type ServicePayload, type ServiceQuote, type ServiceRate,
+  CROPPING_PERIODS, CROPS, CROP_GOODS, CROP_LABELS, SEASON_LABELS, createService, fetchRates, isBagUnit, paidInHunos, quoteService, rateLabel, seasonForDate, updateService,
+  type ClientCategory, type Crop, type CroppingPeriod, type MachineryService, type Season, type ServicePayload, type ServiceQuote, type ServiceRate,
 } from '../../../app/services/machineryApi';
 import { errorMessage } from '../../../lib/api';
 import { dateOnlyToday, formatDate } from '../../../utils/dateTime';
@@ -34,6 +34,8 @@ export function RecordServiceModal({ machinery, rentalRequests, operations = [],
     // Harvesting is charged by season; it follows the date until the office picks one.
     season: (service?.season ?? seasonForDate(service?.serviceDate ?? dateOnlyToday())) as Season,
     seasonPicked: Boolean(service?.season),
+    // A harvest is of rice or corn, each crop with its own rates and bags.
+    crop: (service?.crop ?? 'rice') as Crop,
     croppingPeriod: (service?.croppingPeriod ?? '1st') as CroppingPeriod,
     year: String(service?.year ?? dateOnlyToday().slice(0, 4)),
     clientCategory: (service?.clientCategory ?? 'member') as ClientCategory,
@@ -75,18 +77,20 @@ export function RecordServiceModal({ machinery, rentalRequests, operations = [],
   }, [form.machineryId]);
 
   // One entry per service type, with the rate on the chosen date for the
-  // chosen season (a seasonal rate first, else an all-year one) and its unit.
+  // chosen season (a seasonal rate first, else an all-year one) and crop, and its unit.
   const serviceTypes = useMemo(() => {
-    const types = new Map<string, { unit: ServiceRate['unit']; current: ServiceRate | null; seasonal: boolean }>();
+    const types = new Map<string, { unit: ServiceRate['unit']; current: ServiceRate | null; seasonal: boolean; crops: Crop[] }>();
     for (const rate of rates) {
-      const entry = types.get(rate.serviceType) ?? { unit: rate.unit, current: null, seasonal: false };
+      const entry = types.get(rate.serviceType) ?? { unit: rate.unit, current: null, seasonal: false, crops: [] };
       if (rate.season) entry.seasonal = true;
+      if (rate.crop && !entry.crops.includes(rate.crop)) entry.crops.push(rate.crop);
       const onDate = rate.effectiveFrom <= form.serviceDate && (!rate.effectiveTo || rate.effectiveTo >= form.serviceDate);
-      if (onDate && (rate.season === form.season || (!rate.season && !entry.current?.season))) entry.current = rate;
+      const forCrop = !rate.crop || rate.crop === form.crop;
+      if (onDate && forCrop && (rate.season === form.season || (!rate.season && !entry.current?.season))) entry.current = rate;
       types.set(rate.serviceType, entry);
     }
     return [...types.entries()].map(([name, entry]) => ({ name, ...entry, unit: entry.current?.unit ?? entry.unit }));
-  }, [rates, form.serviceDate, form.season]);
+  }, [rates, form.serviceDate, form.season, form.crop]);
 
   useEffect(() => {
     if (!serviceTypes.length) return;
@@ -97,6 +101,8 @@ export function RecordServiceModal({ machinery, rentalRequests, operations = [],
   const unit = chosenType?.unit ?? null;
   const seasonal = Boolean(chosenType?.seasonal);
   const bagUnit = isBagUnit(unit);
+  // Harvesting: the crop chosen has no rate on this machine yet.
+  const noCropRate = bagUnit && Boolean(chosenType) && !chosenType?.crops.includes(form.crop);
 
   useEffect(() => {
     const search = memberSearch.trim();
@@ -143,6 +149,7 @@ export function RecordServiceModal({ machinery, rentalRequests, operations = [],
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (form.clientCategory === 'member' && !member) { toast.error('Search for the member and pick them from the list.'); return; }
+    if (noCropRate) { toast.error(`${selectedMachine?.name ?? 'This machine'} has no ${CROP_LABELS[form.crop].toLowerCase()} harvesting rate yet. Add one in the machine's Details & rates.`); return; }
     if (bagUnit && !form.feeBags.trim()) { toast.error('Enter the hunos, in bags.'); return; }
     if (!bagUnit && !quote) { toast.error(quoteError || 'Fill in the details so the fee can be computed.'); return; }
     if (!bagUnit && form.changeFee && !form.feeOverrideReason.trim()) { toast.error('Give a reason for changing the fee.'); return; }
@@ -151,6 +158,7 @@ export function RecordServiceModal({ machinery, rentalRequests, operations = [],
       serviceType: form.serviceType,
       serviceDate: form.serviceDate,
       ...(seasonal ? { season: form.season } : {}),
+      ...(bagUnit ? { crop: form.crop } : {}),
       croppingPeriod: form.croppingPeriod,
       year: Number(form.year),
       clientCategory: form.clientCategory,
@@ -171,7 +179,7 @@ export function RecordServiceModal({ machinery, rentalRequests, operations = [],
     setSaving(true);
     try {
       const saved = editing && service ? await updateService(service.id, payload) : await createService(payload);
-      toast.success(editing ? 'Service updated' : 'Service recorded', { description: `${saved.clientName} · ${saved.serviceType} · ${paidInHunos(saved) ? `hunos ${bags(saved.feeBags)}` : peso(saved.feeAmount)}` });
+      toast.success(editing ? 'Service updated' : 'Service recorded', { description: `${saved.clientName} · ${saved.serviceType}${saved.crop ? ` (${CROP_LABELS[saved.crop].toLowerCase()})` : ''} · ${paidInHunos(saved) ? `hunos ${bags(saved.feeBags)}` : peso(saved.feeAmount)}` });
       onSaved(saved);
     } catch (error) {
       toast.error(errorMessage(error, 'Unable to save the service.'));
@@ -187,7 +195,7 @@ export function RecordServiceModal({ machinery, rentalRequests, operations = [],
   return (
     <Modal
       title={editing ? 'Edit Service' : 'Record Service'}
-      description="One job done for a farmer. A harvest is paid in hunos (bags); other work uses the rate valid on the service date."
+      description="One job done for a farmer. A harvest of rice or corn is paid in hunos (bags of the crop); other work uses the rate valid on the service date."
       onClose={onClose}
       wide
       footer={<>
@@ -219,6 +227,13 @@ export function RecordServiceModal({ machinery, rentalRequests, operations = [],
             <label className={labelClass}>Service date
               <input required type="date" max={dateOnlyToday()} value={form.serviceDate} onChange={(event) => { set('serviceDate', event.target.value); if (event.target.value) { set('year', event.target.value.slice(0, 4)); if (!form.seasonPicked) set('season', seasonForDate(event.target.value)); } }} className={inputClass} />
             </label>
+            {bagUnit && (
+              <label className={labelClass}>Crop
+                <select value={form.crop} onChange={(event) => set('crop', event.target.value)} className={inputClass}>
+                  {CROPS.map((crop) => <option key={crop} value={crop}>{CROP_LABELS[crop]}{chosenType && !chosenType.crops.includes(crop) ? ' (no rate yet)' : ''}</option>)}
+                </select>
+              </label>
+            )}
             {seasonal && (
               <label className={labelClass}>Season
                 <select value={form.season} onChange={(event) => { set('season', event.target.value); set('seasonPicked', true); }} className={inputClass}>
@@ -294,10 +309,15 @@ export function RecordServiceModal({ machinery, rentalRequests, operations = [],
 
           <fieldset className="rounded-xl border border-gray-200 p-4">
             <legend className="px-1 text-sm font-semibold text-gray-900">Work done</legend>
+            {noCropRate && (
+              <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                {selectedMachine?.name} has no {CROP_LABELS[form.crop].toLowerCase()} harvesting rate yet. Add it in the machine's <strong>Details &amp; rates</strong> (Crop: {CROP_LABELS[form.crop]}) before recording this harvest.
+              </p>
+            )}
             {!unit ? <p className="text-sm text-gray-500">Choose a service type to enter the area or bags.</p> : (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 {bagUnit && (
-                  <label className={labelClass}>Total bags harvested<span className="font-normal text-gray-500"> · for the report</span>
+                  <label className={labelClass}>Total bags of {CROP_GOODS[form.crop]} harvested<span className="font-normal text-gray-500"> · for the report</span>
                     <input inputMode="decimal" value={form.totalBags} onChange={(event) => set('totalBags', event.target.value)} className={inputClass} placeholder="e.g. 200" />
                   </label>
                 )}

@@ -6,7 +6,7 @@ import {
 } from '../../../app/services/machineryApi';
 import { errorMessage } from '../../../lib/api';
 import { formatDate } from '../../../utils/dateTime';
-import { Modal, ServiceStatusBadge, bags, secondaryButton } from './shared';
+import { CropBadge, Modal, ServiceStatusBadge, bags, secondaryButton } from './shared';
 
 const peso = (value: number) => `${value < 0 ? '-' : ''}₱${Math.abs(value).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const sum = (values: number[]) => Math.round(values.reduce((total, value) => total + Math.round(value * 100), 0)) / 100;
@@ -76,7 +76,7 @@ export function MachineHistoryModal({ machine, from, to, periodLabel, onClose }:
                       {services.map((row) => (
                         <tr key={row.id}>
                           <td className="whitespace-nowrap px-3 py-2">{formatDate(row.serviceDate, true)}</td>
-                          <td className="px-3 py-2">{row.serviceType}<p className="text-xs text-gray-500">{isBagUnit(row.unit) ? [row.totalBags !== null ? bags(row.totalBags) : '', row.areaHa > 0 ? `${row.areaHa} ha` : '', `${paidInHunos(row) ? 'hunos' : 'fee'} ${bags(row.feeBags)}`].filter(Boolean).join(' · ') : `${row.areaHa} ha`}</p></td>
+                          <td className="px-3 py-2">{row.serviceType}<CropBadge crop={row.crop} className="ml-1.5" /><p className="text-xs text-gray-500">{isBagUnit(row.unit) ? [row.totalBags !== null ? bags(row.totalBags) : '', row.areaHa > 0 ? `${row.areaHa} ha` : '', `${paidInHunos(row) ? 'hunos' : 'fee'} ${bags(row.feeBags)}`].filter(Boolean).join(' · ') : `${row.areaHa} ha`}</p></td>
                           <td className="px-3 py-2">{row.clientName}{row.clientCategory === 'non_member' && <span className="ml-1 text-xs text-gray-500">(non-member)</span>}
                             {row.operatorName && <p className="text-xs text-gray-500">Operator: {row.operatorName}</p>}</td>
                           <td className="px-3 py-2 text-right tabular-nums">{paidInHunos(row) ? <>{bags(row.feeBags)}<span className="block text-xs text-gray-500">hunos</span></> : peso(row.feeAmount)}</td>

@@ -3,13 +3,13 @@ import { Pencil, Plus, Receipt, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Pagination, SectionCard } from '../../../app/components/common/UiKit';
 import type { Machinery, MachineryOperation, RentalRequest } from '../../../app/services/authApi';
-import { CROPPING_PERIODS, deleteService, fetchServices, isBagUnit, paidInHunos, rateLabel, type MachineryService } from '../../../app/services/machineryApi';
+import { CROPPING_PERIODS, CROP_LABELS, deleteService, fetchServices, isBagUnit, paidInHunos, rateLabel, type MachineryService } from '../../../app/services/machineryApi';
 import { errorMessage } from '../../../lib/api';
 import { useLiveRefresh } from '../../../lib/liveUpdates';
 import { dateOnlyToday, formatDate } from '../../../utils/dateTime';
 import { PaymentModal } from './PaymentModal';
 import { RecordServiceModal } from './RecordServiceModal';
-import { ServiceStatusBadge, bags, hectares, peso, primaryButton, yearOptions } from './shared';
+import { CropBadge, ServiceStatusBadge, bags, hectares, peso, primaryButton, yearOptions } from './shared';
 import { confirmAction } from '../../../app/components/common/ConfirmDialog';
 
 const selectClass = 'h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm';
@@ -41,7 +41,7 @@ export function ServicesPanel({ machinery, rentalRequests, operations = [] }: { 
 
   const remove = async (service: MachineryService) => {
     const payments = service.amountPaid > 0 ? ` Its payments of ${peso(service.amountPaid)} are deleted with it and leave the collections.` : '';
-    if (!(await confirmAction(`Delete the ${service.serviceType} service for ${service.clientName} on ${formatDate(service.serviceDate)}?${payments}`, { confirmLabel: 'Delete', danger: true }))) return;
+    if (!(await confirmAction(`Delete the ${service.serviceType}${service.crop ? ` (${CROP_LABELS[service.crop].toLowerCase()})` : ''} service for ${service.clientName} on ${formatDate(service.serviceDate)}?${payments}`, { confirmLabel: 'Delete', danger: true }))) return;
     try {
       await deleteService(service.id);
       toast.success('Service deleted');
@@ -80,7 +80,7 @@ export function ServicesPanel({ machinery, rentalRequests, operations = [] }: { 
     <div className="space-y-4">
       <SectionCard
         title="Services to farmers"
-        description="Jobs done for farmers, for the PhilMech utilization report: harvests paid in hunos (bags), other work per hectare or per day."
+        description="Jobs done for farmers, for the PhilMech utilization report: harvests of rice or corn paid in hunos (bags), other work per hectare or per day."
         actions={<button type="button" onClick={() => setEditing(null)} className={primaryButton}><Plus className="h-4 w-4" />Record Service</button>}
         bodyClassName="p-0"
       >
@@ -137,7 +137,7 @@ export function ServicesPanel({ machinery, rentalRequests, operations = [] }: { 
                 <ServiceStatusBadge service={service} />
               </div>
               <div className="text-sm text-gray-700">
-                {service.serviceType}
+                {service.serviceType}<CropBadge crop={service.crop} className="ml-1.5" />
                 <span className="block text-xs text-gray-500">{formatDate(service.serviceDate, true)} · {service.croppingPeriod} cropping {service.year}</span>
                 <span className="block text-xs text-gray-500">{service.machineryName}{paidInHunos(service) ? '' : ` · ${rateLabel(service.unit, service.rateUsed)}`}</span>
                 {operatorOf(service)}
@@ -179,7 +179,7 @@ export function ServicesPanel({ machinery, rentalRequests, operations = [] }: { 
                     {clientBadge(service)}
                     {service.clientAddress && <span className="block text-xs text-gray-500">{service.clientAddress}</span>}
                   </td>
-                  <td className="px-4 py-3 text-gray-700">{service.serviceType}<span className="block text-xs text-gray-500">{service.machineryName}{paidInHunos(service) ? '' : ` · ${rateLabel(service.unit, service.rateUsed)}`}</span>{operatorOf(service)}</td>
+                  <td className="px-4 py-3 text-gray-700">{service.serviceType}<CropBadge crop={service.crop} className="ml-1.5" /><span className="block text-xs text-gray-500">{service.machineryName}{paidInHunos(service) ? '' : ` · ${rateLabel(service.unit, service.rateUsed)}`}</span>{operatorOf(service)}</td>
                   <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-gray-700">
                     {workOf(service)}
                   </td>

@@ -3,8 +3,9 @@
 // same way. The sheets are kept in this browser as they are typed.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDownUp, Calculator, Download, Files, LandPlot, Plus, Receipt, RotateCcw, Trash2, TrendingDown, TrendingUp, TriangleAlert, Wheat,
+  ArrowDownUp, Calculator, Download, Files, LandPlot, Plus, Receipt, RotateCcw, Trash2, TrendingDown, TrendingUp, TriangleAlert, Truck, Wheat,
 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { SectionCard, StatCard } from '../../app/components/common/UiKit';
 import { confirmAction } from '../../app/components/common/ConfirmDialog';
@@ -16,21 +17,42 @@ import {
   DEFAULT_RATES, RATE_FIELDS, areaLabel, filledRows, formatCell, isAutoField, isRowEmpty, isTractorSheet, loadBook, newBook, newRow, newSheet, saveBook, sheetTitle,
   sheetTotals, sortRowsByDate, type AutoField, type FinancialRecordBook, type LedgerRow, type LedgerSheet, type RateKey,
 } from '../components/financial/financialRecord';
-import { PAPER_SIZES, downloadFinancialRecordPdf, type PaperSize } from '../components/financial/financialRecordPdf';
+import { PAPER_SIZES, downloadFinancialRecordPdf, loadPaper, savePaper, type PaperSize } from '../components/financial/financialRecordPdf';
+import { TruckingRecord } from '../components/financial/TruckingPanel';
 
-const PAPER_KEY = 'acifac.financialRecord.paper';
 const MACHINES_LIST_ID = 'financial-record-machines';
 
-function loadPaper(): PaperSize {
-  try {
-    const saved = window.localStorage.getItem(PAPER_KEY);
-    return PAPER_SIZES.some(({ value }) => value === saved) ? (saved as PaperSize) : 'a4';
-  } catch {
-    return 'a4';
-  }
+const RECORDS = [
+  { value: 'harvesters', label: 'Harvesters', icon: Wheat },
+  { value: 'trucking', label: 'Trucking', icon: Truck },
+] as const;
+
+// The page: the harvester ledgers or the trucking record (?record=trucking).
+export function FinancialRecord() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const record = searchParams.get('record') === 'trucking' ? 'trucking' : 'harvesters';
+  return (
+    <div className="space-y-4 sm:space-y-5">
+      <div className="inline-flex rounded-2xl border border-gray-200 bg-white p-1 shadow-[var(--shadow-card)]" role="tablist" aria-label="Record">
+        {RECORDS.map(({ value, label, icon: Icon }) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={record === value}
+            onClick={() => setSearchParams(value === 'trucking' ? { record: value } : {}, { replace: true })}
+            className={`inline-flex min-h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold ${record === value ? 'bg-green-600 text-white' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'}`}
+          >
+            <Icon className="h-4 w-4" />{label}
+          </button>
+        ))}
+      </div>
+      {record === 'trucking' ? <TruckingRecord /> : <HarvesterLedgers />}
+    </div>
+  );
 }
 
-export function FinancialRecord() {
+function HarvesterLedgers() {
   const [book, setBook] = useState<FinancialRecordBook>(() => loadBook());
   const [saved, setSaved] = useState(true);
   const [paper, setPaper] = useState<PaperSize>(loadPaper);
@@ -60,9 +82,7 @@ export function FinancialRecord() {
     }
   }, [book]);
 
-  useEffect(() => {
-    try { window.localStorage.setItem(PAPER_KEY, paper); } catch { /* the choice is only a convenience */ }
-  }, [paper]);
+  useEffect(() => { savePaper(paper); }, [paper]);
 
   // The cooperative's machines, suggested as sheet names (implements left out).
   useEffect(() => {

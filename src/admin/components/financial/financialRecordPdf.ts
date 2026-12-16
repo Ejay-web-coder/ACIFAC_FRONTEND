@@ -21,7 +21,23 @@ export const PAPER_SIZES: Array<{ value: PaperSize; label: string }> = [
   { value: 'legal', label: 'Legal (8.5 × 14 in)' },
 ];
 
-const FORMATS: Record<PaperSize, string | [number, number]> = { a4: 'a4', letter: 'letter', long: [215.9, 330.2], legal: 'legal' };
+export const FORMATS: Record<PaperSize, string | [number, number]> = { a4: 'a4', letter: 'letter', long: [215.9, 330.2], legal: 'legal' };
+
+/** The paper last chosen on the Financial Record page (both records share it). */
+export const PAPER_KEY = 'acifac.financialRecord.paper';
+
+export function loadPaper(): PaperSize {
+  try {
+    const saved = window.localStorage.getItem(PAPER_KEY);
+    return PAPER_SIZES.some(({ value }) => value === saved) ? (saved as PaperSize) : 'a4';
+  } catch {
+    return 'a4';
+  }
+}
+
+export function savePaper(paper: PaperSize) {
+  try { window.localStorage.setItem(PAPER_KEY, paper); } catch { /* the choice is only a convenience */ }
+}
 
 type Color = [number, number, number];
 const RED: Color = [224, 102, 102];

@@ -11,9 +11,15 @@ export type ServiceUnit = 'per_ha' | 'per_100_bags' | 'per_day' | 'bags_per_ha';
 // Combined Harvester Policy: harvesting is charged by season (dry: bags per 100, wet: bags per hectare).
 export type Season = 'dry' | 'wet';
 export const SEASON_LABELS: Record<Season, string> = { dry: 'Dry season (tag-araw)', wet: 'Wet season (tag-ulan)' };
+/** A harvester harvests rice (palay) or corn: each crop has its own rates and its own bags. */
+export type Crop = 'rice' | 'corn';
+export const CROPS: Crop[] = ['rice', 'corn'];
+export const CROP_LABELS: Record<Crop, string> = { rice: 'Rice', corn: 'Corn' };
+/** What the bags of a crop hold. */
+export const CROP_GOODS: Record<Crop, string> = { rice: 'palay', corn: 'corn' };
 /** Harvest season of a date: June to November is the wet season, December to May the dry season. */
 export const seasonForDate = (date: string): Season => { const month = Number(date.slice(5, 7)); return month >= 6 && month <= 11 ? 'wet' : 'dry'; };
-/** Harvesting units: paid in bags of palay, the hunos the office types in. */
+/** Harvesting units: paid in bags of the crop (palay or corn), the hunos the office types in. */
 export const isBagUnit = (unit: ServiceUnit | null | undefined) => unit === 'per_100_bags' || unit === 'bags_per_ha';
 /**
  * A harvest paid in hunos: bags typed in, no peso fee and nothing to collect in
@@ -47,6 +53,8 @@ export interface ServiceRate {
   unit: ServiceUnit;
   /** null: all year. */
   season: Season | null;
+  /** Harvesting: rice or corn; null on other work. */
+  crop: Crop | null;
   memberRate: number;
   nonMemberRate: number;
   effectiveFrom: string;
@@ -69,6 +77,8 @@ export interface MachineryService {
   clientAddress: string;
   unit: ServiceUnit;
   season: Season | null;
+  /** The crop harvested; null on work that is not harvesting. */
+  crop: Crop | null;
   areaHa: number;
   days: number | null;
   totalBags: number | null;
@@ -121,6 +131,8 @@ export interface ServicePayload {
   serviceType: string;
   serviceDate: string;
   season?: Season;
+  /** Harvesting only. */
+  crop?: Crop;
   croppingPeriod: CroppingPeriod;
   year: number;
   clientCategory: ClientCategory;
@@ -172,7 +184,7 @@ const query = (params: Record<string, string | number | undefined | null>) => {
   return text ? `?${text}` : '';
 };
 
-export async function quoteService(payload: Pick<ServicePayload, 'machineryId' | 'serviceType' | 'serviceDate' | 'season' | 'clientCategory' | 'areaHa' | 'days' | 'totalBags' | 'feeBags'>) {
+export async function quoteService(payload: Pick<ServicePayload, 'machineryId' | 'serviceType' | 'serviceDate' | 'season' | 'crop' | 'clientCategory' | 'areaHa' | 'days' | 'totalBags' | 'feeBags'>) {
   const data = await apiPost<{ quote: Record<string, unknown> }>('/api/machinery/services/quote', payload);
   const quote = data.quote;
   const rate = quote.rate as Record<string, unknown>;
@@ -245,26 +257,29 @@ export const createExpense = async (payload: ExpensePayload) => mapExpense((awai
 export const updateExpense = async (id: number, payload: ExpensePayload) => mapExpense((await apiPatch<{ expense: Record<string, unknown> }>(`/api/machinery/expenses/${id}`, payload)).expense);
 export const deleteExpense = (id: number) => apiDelete<{ message: string }>(`/api/machinery/expenses/${id}`);
 
-/** A sale of bags of palay the cooperative earned as harvesting fees, at that day's price per bag. */
-export interface BagSale { id: number; saleDate: string; bags: number; pricePerBag: number; amount: number; buyer: string; notes: string; recordedBy: string | null }
-/** The bags the cooperative holds, all time: received = harvest fees paid (in bags), onHand = received - sold. */
+/** A sale of bags of palay or corn the cooperative earned as harvesting fees: bags, kilograms and the price (amount) the office typed.
+ *  kilograms is null and pricePerBag set only on sales recorded before kilograms were asked for. */
+export interface BagSale { id: number; saleDate: string; crop: Crop; bags: number; kilograms: number | null; pricePerBag: number | null; amount: number; buyer: string; notes: string; recordedBy: string | null }
+/** The bags of one crop the cooperative holds, all time: received = harvest fees paid (in bags), onHand = received - sold. */
 export interface BagStock { received: number; toCollect: number; sold: number; onHand: number }
-export interface BagSalePayload { saleDate: string; bags: string; pricePerBag: string; buyer: string; notes: string }
+export interface BagSalePayload { crop: Crop; saleDate: string; bags: string; kilograms: string; amount: string; buyer: string; notes: string }
 
-const mapBagSale = (row: Record<string, unknown>): BagSale => ({ ...(row as unknown as BagSale), bags: toNumber(row.bags), pricePerBag: toNumber(row.pricePerBag), amount: toNumber(row.amount) });
+const mapBagSale = (row: Record<string, unknown>): BagSale => ({ ...(row as unknown as BagSale), bags: toNumber(row.bags), kilograms: numberOrNull(row.kilograms), pricePerBag: numberOrNull(row.pricePerBag), amount: toNumber(row.amount) });
 
-export async function fetchBagSales(params: { year?: number | string; search?: string }) {
+const mapStock = (row: Record<string, unknown> | undefined): BagStock =>
+  ({ received: toNumber(row?.received), toCollect: toNumber(row?.toCollect), sold: toNumber(row?.sold), onHand: toNumber(row?.onHand) });
+
+/** The sales (of one crop, or all) and each crop's stock. */
+export async function fetchBagSales(params: { year?: number | string; search?: string; crop?: Crop | '' }) {
   const data = await apiGet<{
     sales: Record<string, unknown>[];
     totals: Record<string, unknown>;
-    stock: Record<string, unknown>;
-    lastSale: { pricePerBag: unknown; saleDate: string } | null;
+    stock: Record<Crop, Record<string, unknown>>;
   }>(`/api/machinery/bag-sales${query(params)}`);
   return {
     sales: data.sales.map(mapBagSale),
-    totals: { count: toNumber(data.totals.count), bags: toNumber(data.totals.bags), amount: toNumber(data.totals.amount), averagePrice: numberOrNull(data.totals.averagePrice) },
-    stock: { received: toNumber(data.stock.received), toCollect: toNumber(data.stock.toCollect), sold: toNumber(data.stock.sold), onHand: toNumber(data.stock.onHand) } as BagStock,
-    lastSale: data.lastSale ? { pricePerBag: toNumber(data.lastSale.pricePerBag), saleDate: data.lastSale.saleDate } : null,
+    totals: { count: toNumber(data.totals.count), bags: toNumber(data.totals.bags), kilograms: toNumber(data.totals.kilograms), amount: toNumber(data.totals.amount) },
+    stock: { rice: mapStock(data.stock.rice), corn: mapStock(data.stock.corn) } as Record<Crop, BagStock>,
   };
 }
 export const createBagSale = async (payload: BagSalePayload) => mapBagSale((await apiPost<{ sale: Record<string, unknown> }>('/api/machinery/bag-sales', payload)).sale);
@@ -278,7 +293,7 @@ export const fetchOperators = async (machineryId?: string) =>
   (await apiGet<{ operators: OperatorSuggestion[] }>(`/api/machinery/operators${query({ machineryId })}`)).operators;
 
 export const fetchRates = async (machineryId: string) => (await apiGet<{ rates: Record<string, unknown>[] }>(`/api/machinery/${encodeURIComponent(machineryId)}/rates`)).rates.map(mapRate);
-export const createRate = async (machineryId: string, payload: { serviceType: string; unit: ServiceUnit; season?: Season | null; memberRate: string; nonMemberRate: string; effectiveFrom: string; effectiveTo?: string | null }) =>
+export const createRate = async (machineryId: string, payload: { serviceType: string; unit: ServiceUnit; season?: Season | null; crop?: Crop | null; memberRate: string; nonMemberRate: string; effectiveFrom: string; effectiveTo?: string | null }) =>
   mapRate((await apiPost<{ rate: Record<string, unknown> }>(`/api/machinery/${encodeURIComponent(machineryId)}/rates`, payload)).rate);
 export const updateRate = async (rateId: number, payload: Partial<{ memberRate: string; nonMemberRate: string; effectiveFrom: string; effectiveTo: string | null }>) =>
   mapRate((await apiPatch<{ rate: Record<string, unknown> }>(`/api/machinery/rates/${rateId}`, payload)).rate);
@@ -317,6 +332,8 @@ export interface ReportClient {
   address: string;
   category: 'M' | 'NM';
   serviceType: string;
+  /** rice or corn on a harvest, null on other work. */
+  crop?: Crop | null;
   serviceDate: string;
   unit: ServiceUnit;
   areaHa: number;
@@ -336,7 +353,7 @@ export interface ReportMachine {
   deliveryDate: string | null;
   condition: MachineCondition | null;
   implements: Array<{ id: string; name: string }>;
-  rates: Array<{ serviceType: string; unit: ServiceUnit; season?: Season | null; memberRate: number; nonMemberRate: number; effectiveFrom: string; effectiveTo: string | null }>;
+  rates: Array<{ serviceType: string; unit: ServiceUnit; season?: Season | null; crop?: Crop | null; memberRate: number; nonMemberRate: number; effectiveFrom: string; effectiveTo: string | null }>;
   summary: {
     farmers: { member: number; nonMember: number; total: number };
     areaHa: { member: number; nonMember: number; total: number };
@@ -374,7 +391,7 @@ const NUMERIC_TEXT = /^-?\d+(\.\d+)?$/;
 function numbersIn<T>(value: T, key = ''): T {
   if (Array.isArray(value)) return value.map((entry) => numbersIn(entry)) as T;
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([name, entry]) => [name, numbersIn(entry, name)])) as T;
-  if (typeof value === 'string' && NUMERIC_TEXT.test(value) && !['machineryId', 'id', 'name', 'address', 'serviceType'].includes(key)) return Number(value) as T;
+  if (typeof value === 'string' && NUMERIC_TEXT.test(value) && !['machineryId', 'id', 'name', 'address', 'serviceType', 'crop'].includes(key)) return Number(value) as T;
   return value;
 }
 

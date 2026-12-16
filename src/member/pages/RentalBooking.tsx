@@ -16,7 +16,7 @@ const peso = (value: number) => `₱${value.toLocaleString('en-PH', { minimumFra
 // A per-service machine's fee is charged by the office after the work: per hectare or per 100 bags.
 const isHarvester = (machine: Machinery | undefined) => Boolean(machine && /harvest/i.test(`${machine.type} ${machine.name}`));
 // Combined Harvester Policy: the harvest share is per 100 bags in the dry season and per hectare in the wet season.
-const feeBasis = (machine: Machinery) => isHarvester(machine) ? 'in bags of palay: per 100 bags harvested in the dry season, per hectare in the wet season' : 'per hectare worked';
+const feeBasis = (machine: Machinery) => isHarvester(machine) ? 'in bags of the crop (palay or corn): per 100 bags harvested in the dry season, per hectare in the wet season' : 'per hectare worked';
 // "Magpa schedule sa manager 1-week bago araw ng harvest."
 const HARVESTER_NOTICE_DAYS = 7;
 // Days as the cooperative counts them: end date - start date, at least one.

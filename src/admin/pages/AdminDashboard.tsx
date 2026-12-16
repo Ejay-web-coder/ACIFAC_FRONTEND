@@ -1,4 +1,4 @@
-import { Users, PhilippinePeso, TrendingUp, Tractor, AlertCircle, AlertTriangle, CheckCircle2, RefreshCw, Activity, UserPlus, ScanLine, BarChart3, ChevronRight, ClipboardList, PackageMinus, CalendarClock, CalendarCheck, Smartphone } from 'lucide-react';
+import { Users, Coins, PhilippinePeso, TrendingUp, Tractor, AlertCircle, AlertTriangle, CheckCircle2, RefreshCw, Activity, UserPlus, ScanLine, BarChart3, ChevronRight, ClipboardList, PackageMinus, CalendarClock, CalendarCheck, Smartphone } from 'lucide-react';
 import { EmptyState, ListSkeleton, SectionCard, Skeleton, StatCard } from '../../app/components/common/UiKit';
 import { Link } from 'react-router-dom';
 import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from 'react';
@@ -67,6 +67,8 @@ export function AdminDashboard() {
 
   const stats = data?.stats;
   const loading = !data && !loadError;
+  // The Share Capital line of the Capital breakdown.
+  const shareCapital = stats?.capital?.parts.find((part) => part.key === 'shareCapital')?.amount;
 
   return (
     <div className="space-y-5 md:space-y-6">
@@ -77,13 +79,12 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {/* Key figures: 2 columns on phones and tablets (net income full width), 3 on desktops */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-5">
-        <StatCard label="Total Members" value={stats ? stats.totalMembers.toLocaleString('en-PH') : ''} icon={Users} href="/admin/members" detail="Active members" tone="dark" loading={loading} />
+      {/* Key figures: 2 columns up to small desktops, 4 on wide screens */}
+      <div className="grid grid-cols-2 gap-3 lg:gap-5 xl:grid-cols-4">
+        <StatCard label="Total Members" value={stats ? stats.totalMembers.toLocaleString('en-PH') : ''} icon={Users} href="/admin/members" detail={<MembersByGender stats={stats} />} tone="dark" loading={loading} />
+        <StatCard label="Share Capital" value={formatCurrency(shareCapital)} icon={Coins} detail="Paid-up shares of the members" tone="green" loading={loading} />
         <StatCard label="Capital" value={formatCurrency(stats?.capital?.total ?? stats?.outstandingLoans)} icon={PhilippinePeso} onClick={() => setView('capital')} detail={<BreakdownHint>Share capital, savings, loans, machinery, Kadiwa Store and others</BreakdownHint>} tone="green" loading={loading} />
-        <div className="col-span-2 lg:col-span-1">
-          <StatCard label="Net Income" value={formatCurrency(stats?.netIncome)} icon={TrendingUp} onClick={() => setView('income')} detail={<BreakdownHint>Sources, statutory funds, dividends and patronage refunds</BreakdownHint>} tone="soft" loading={loading} />
-        </div>
+        <StatCard label="Net Income" value={formatCurrency(stats?.netIncome)} icon={TrendingUp} onClick={() => setView('income')} detail={<BreakdownHint>Sources, statutory funds, dividends and patronage refunds</BreakdownHint>} tone="soft" loading={loading} />
       </div>
 
       {/* Wide screens: attention across the top, then the share capital chart with
@@ -146,6 +147,23 @@ export function AdminDashboard() {
       {view === 'income' && stats && <NetIncomeBreakdownModal stats={stats} onClose={() => setView(null)} onRecordOther={() => recordOther('income')} />}
       {view === 'other' && <OtherIncomeModal onClose={() => setView(otherFrom)} onChanged={loadDashboard} />}
     </div>
+  );
+}
+
+/** Under Total Members: how many are male and female, and how many have no gender recorded. */
+function MembersByGender({ stats }: { stats?: Stats }) {
+  if (!stats || stats.maleMembers === undefined || stats.femaleMembers === undefined) return <>Active members</>;
+  const notStated = Math.max(0, stats.totalMembers - stats.maleMembers - stats.femaleMembers);
+  const chip = 'inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium';
+  return (
+    <span className="block">
+      Active members
+      <span className="mt-2 flex flex-wrap gap-1.5">
+        <span className={`${chip} bg-blue-50 text-blue-800 ring-1 ring-blue-100`}><span className="font-bold tabular-nums">{stats.maleMembers.toLocaleString('en-PH')}</span>Male</span>
+        <span className={`${chip} bg-pink-50 text-pink-800 ring-1 ring-pink-100`}><span className="font-bold tabular-nums">{stats.femaleMembers.toLocaleString('en-PH')}</span>Female</span>
+        {notStated > 0 && <span className={`${chip} bg-gray-100 text-gray-600`}><span className="font-bold tabular-nums">{notStated.toLocaleString('en-PH')}</span>Not stated</span>}
+      </span>
+    </span>
   );
 }
 

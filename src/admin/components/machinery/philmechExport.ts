@@ -101,9 +101,12 @@ const SEASON_NAMES = { dry: 'dry season', wet: 'wet season' } as const;
 // machine with several services names each one.
 export function rateText(machine: ReportMachine, member: boolean) {
   const byService = new Map<string, ReportMachine['rates']>();
+  // The crop is named only on a machine with rice and corn rates.
+  const bothCrops = new Set(machine.rates.map((rate) => rate.crop).filter(Boolean)).size > 1;
   for (const rate of [...machine.rates].sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom))) {
-    // Harvesting has a dry-season and a wet-season rate: each is named.
-    const key = rate.season ? `${rate.serviceType} (${SEASON_NAMES[rate.season]})` : rate.serviceType;
+    // Harvesting has a dry-season and a wet-season rate, and may have rice and corn rates: each is named.
+    const about = [bothCrops && rate.crop, rate.season && SEASON_NAMES[rate.season]].filter(Boolean).join(', ');
+    const key = about ? `${rate.serviceType} (${about})` : rate.serviceType;
     byService.set(key, [...(byService.get(key) ?? []), rate]);
   }
   return [...byService.entries()].map(([service, rates]) => {
@@ -216,7 +219,10 @@ export function cashflowGrid(report: PhilmechReport): Grid {
  * cash collection and accounts receivable columns.
  */
 export function clientGrid(machine: ReportMachine): Grid {
-  const showService = machine.implements.length > 0 || new Set(machine.clients.map((client) => client.serviceType.toLowerCase())).size > 1;
+  // A harvest names its crop (HARVESTING (CORN)) when the machine harvested both.
+  const bothCrops = new Set(machine.clients.map((client) => client.crop).filter(Boolean)).size > 1;
+  const serviceOf = (client: ReportMachine['clients'][number]) => (bothCrops && client.crop ? `${client.serviceType} (${client.crop})` : client.serviceType);
+  const showService = machine.implements.length > 0 || new Set(machine.clients.map((client) => serviceOf(client).toLowerCase())).size > 1;
   const totals = machine.clients.reduce((sum, client) => {
     const paidInBags = (client.unit === 'per_100_bags' || client.unit === 'bags_per_ha') && client.feeBags !== null;
     return {
@@ -261,7 +267,7 @@ export function clientGrid(machine: ReportMachine): Grid {
           text(client.name.toUpperCase()),
           text(client.address.toUpperCase()),
           text(client.category, { align: 'center' }),
-          ...(showService ? [text(client.serviceType.toUpperCase(), { align: 'center' })] : []),
+          ...(showService ? [text(serviceOf(client).toUpperCase(), { align: 'center' })] : []),
           text(slashDate(client.serviceDate), { align: 'center' }),
           quantity(client.areaHa),
           text(feeText(client.unit, client.rateUsed), { align: 'center' }),
