@@ -37,6 +37,7 @@ import {
   Smartphone,
   ScanQrCode,
   FileSpreadsheet,
+  BookOpen,
   type LucideIcon,
 } from 'lucide-react';
 import { ScanMemberDialog } from './idcard/ScanMemberDialog';
@@ -129,6 +130,8 @@ interface NavItem {
   aliases?: string[];
   /** Label used in the phone bottom bar. */
   short?: string;
+  /** Active on every route under href too (a module with its own tabs, e.g. /cash-ledger/ledger). */
+  matchPrefix?: boolean;
 }
 
 const navigation: NavItem[] = [
@@ -149,6 +152,7 @@ const navigation: NavItem[] = [
   { name: 'Dues', href: '/admin/dues', icon: ReceiptText, roles: ['admin'], group: 'Finance', short: 'Dues' },
   { name: 'Online Payments', href: '/admin/online-payments', icon: Smartphone, roles: ['admin'], group: 'Finance', short: 'Online' },
   { name: 'Financial Record', href: '/financial-record', icon: FileSpreadsheet, roles: ['admin'], group: 'Finance', aliases: ['/admin/financial-record'], short: 'Records' },
+  { name: 'Cash Ledger', href: '/cash-ledger', icon: BookOpen, roles: ['admin'], group: 'Finance', short: 'Cash', matchPrefix: true },
   { name: 'Machinery Operations', href: '/machinery', icon: Tractor, roles: ['admin'], group: 'Operations', aliases: ['/admin/machinery'], short: 'Machinery' },
   { name: 'Kadiwa Store', href: '/kadiwa', icon: Store, roles: ['admin'], group: 'Operations', aliases: ['/admin/kadiwa'], short: 'Kadiwa' },
   { name: 'Analytics', href: '/analytics', icon: BarChart3, roles: ['admin'], group: 'Overview', aliases: ['/admin/analytics'], short: 'Analytics' },
@@ -174,7 +178,8 @@ const bottomNavHrefs: Record<UserRole, string[]> = {
 
 const groupOrder: NavItem['group'][] = ['Overview', 'My Account', 'Members', 'Finance', 'Operations', 'System'];
 
-const isActive = (item: NavItem, pathname: string) => item.href === pathname || Boolean(item.aliases?.includes(pathname));
+const isActive = (item: NavItem, pathname: string) =>
+  item.href === pathname || Boolean(item.aliases?.includes(pathname)) || Boolean(item.matchPrefix && pathname.startsWith(`${item.href}/`));
 
 export function Layout({ userRole, setUserRole, setIsAuthenticated }: LayoutProps) {
   const [isLoggingOut, setIsLoggingOut] = useState(false);

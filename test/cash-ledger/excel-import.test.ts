@@ -1,0 +1,171 @@
+import { describe, expect, test } from 'vitest'
+import {
+  buildImport, cellDate, columnLetter, excelSerialToDate, findLedgerSheet, headerKey, planImport, type Cell, type Grid, type ImportChoices,
+} from '../../src/cash-ledger/excelImport'
+import type { LedgerCategory } from '../../src/cash-ledger/api'
+
+// A small copy of "LEDGER 2026 - Ms.A.xlsx": the same layout and the same quirks.
+const col = (letters: string) => letters.split('').reduce((value, char) => value * 26 + char.charCodeAt(0) - 64, 0) - 1
+const INCOME = ['SHARE CAPITAL', 'MEMBERS FEE', 'HARVESTER COLLECTION', 'PCIC  INCOME', 'POULTRY SALES']
+const EXPENSE = ['Transpo', 'Gas,Oil and Lubs', 'Direct Labor', 'MISC', 'comission', 'Prof. Fee', 'Incentives @ Allowances', 'Social Community service']
+const U = col('I') + INCOME.length + 1
+
+function ledgerRow(values: Record<string, Cell>, amounts: Record<string, number | string> = {}): Cell[] {
+  const row: Cell[] = Array(U + EXPENSE.length + 3).fill(null)
+  for (const [letter, value] of Object.entries(values)) row[col(letter)] = value
+  for (const [header, value] of Object.entries(amounts)) {
+    const income = INCOME.indexOf(header)
+    row[income >= 0 ? col('I') + income : U + EXPENSE.indexOf(header)] = value
+  }
+  return row
+}
+
+function workbook(): { fileName: string; sheetNames: string[]; sheets: Record<string, Grid>; date1904: boolean } {
+  const headers = ledgerRow({ A: 'Date ', B: 'Particulars', C: 'OR#', D: 'Debit', E: 'CV#', F: 'Credit', G: 'Balance' })
+  INCOME.forEach((name, index) => { headers[col('I') + index] = name })
+  EXPENSE.forEach((name, index) => { headers[U + index] = name })
+  headers[U + EXPENSE.length + 1] = 'expenses' // a label after the blank column, not a category
+  const ledger: Grid = [
+    ledgerRow({ I: 42500 }), // row 1: the sheet's own totals (formulas), ignored
+    headers,
+    ledgerRow({ B: 'Beginning balance ', G: 142296 }),
+    ledgerRow({ A: 46023, B: 'Poultry  sales', C: 768, D: 688211, G: 830507 }, { 'POULTRY SALES': 688211 }),
+    ledgerRow({ A: 46023, B: 'E.Salgado', D: 0, F: 838587, G: -8080 }, { Transpo: 838587 }),
+    // Debit typed as 200 while the category says 100.
+    ledgerRow({ A: 46025, B: 'Cleofe Galupe', C: 769, D: 200, G: -7880 }, { 'MEMBERS FEE': 100 }),
+    // The balance formula forgot to subtract this credit (G stays at -7,880).
+    ledgerRow({ A: 46026, B: 'C. Galupe', F: 10868, G: -7880 }, { 'Direct Labor': 9104, MISC: 790, comission: 974 }),
+    // Dated 2025 by mistake.
+    ledgerRow({ A: 45763, B: 'E.Salgado', F: 500, G: -8380 }, { 'Gas,Oil and Lubs': 500 }),
+    // A cancelled receipt: OR# with no amount.
+    ledgerRow({ A: 46027, B: 'C. Galupe', C: 795, E: 'CANCELLED' }),
+    // OR# with no amount on this sheet; Cash receipts has it.
+    ledgerRow({ A: 46028, B: 'C. Galupe', C: 878 }),
+    ledgerRow({ A: 46029, B: 'Group', F: 300 }, { 'Prof. Fee': 100, 'Incentives @ Allowances': 100, 'Social Community service': 100 }),
+    ledgerRow({ G: -8680 }), // only the running-balance formula: not an entry
+  ]
+  const receiptsHeader: Cell[] = ['DATE', 'Particulars', 'OR#', 'AMOUNT', ...INCOME]
+  const receipt = (date: number | null, name: string, or: number | null, amounts: Record<string, number | string>): Cell[] => {
+    const row: Cell[] = [date, name, or, null, ...INCOME.map(() => null)]
+    for (const [header, value] of Object.entries(amounts)) row[4 + INCOME.indexOf(header)] = value
+    return row
+  }
+  const cashReceipts: Grid = [
+    [null, null, null, 4683562.58],
+    receiptsHeader,
+    [],
+    ['BEGINNING', null, null, 736201],
+    receipt(46023, 'Poultry  sales', 768, { 'POULTRY SALES': 688211 }),
+    receipt(46025, 'Cleofe Galupe', 769, { 'HARVESTER COLLECTION': 100000 }), // differs from the ledger sheet
+    receipt(46027, 'Cleofe Galupe', 795, { 'MEMBERS FEE': 'CANCELLED' }),
+    receipt(46028, 'C. Galupe', 878, { 'HARVESTER COLLECTION': 75868.12 }),
+    receipt(46296, 'PCIC', 879, { 'PCIC  INCOME': 33913.21 }), // not on the ledger sheet
+    [],
+    receipt(null, 'SHARE CAPITAL', 53500, {}), // the summary block under the receipts
+  ]
+  return { fileName: 'LEDGER 2026 -Ms.A.xlsx', sheetNames: ['LEDGER 2026 ', 'LEDGER 2026 (5)', 'Cash receipts 2026'], sheets: { 'LEDGER 2026 ': ledger, 'LEDGER 2026 (5)': [], 'Cash receipts 2026': cashReceipts }, date1904: false }
+}
+
+let id = 1
+const category = (type: LedgerCategory['type'], name: string): LedgerCategory => ({ id: id++, type, name, sortOrder: id, isActive: true, uses: 0 })
+const categories: LedgerCategory[] = [
+  ...['Share Capital', 'Members Fee', 'Harvester Collection', 'PCIC Income', 'Poultry Sales'].map((name) => category('income', name)),
+  ...['Transpo', 'Gas, Oil and Lubs', 'Direct Labor', 'Misc', 'Commission', 'Professional Fee', 'Incentives & Allowances', 'Social Community Service'].map((name) => category('expense', name)),
+]
+const byName = (name: string) => categories.find((item) => item.name === name)!.id
+const none = (): ImportChoices => ({ addFromReceipts: new Set(), useReceiptsVersion: new Set(), columnMap: new Map() })
+
+describe('Cash Ledger import: reading cells', () => {
+  test('dates stored as Excel serials and as text', () => {
+    expect(excelSerialToDate(46023)).toBe('2026-01-01')
+    expect(cellDate(46023)).toBe('2026-01-01')
+    expect(cellDate('2026-02-03')).toBe('2026-02-03')
+    expect(cellDate('1/5/2026')).toBe('2026-01-05')
+    expect(cellDate('Jan 5, 2026')).toBe('2026-01-05')
+    expect(cellDate('Beginning')).toBeNull()
+    expect(cellDate(768)).toBeNull()
+  })
+
+  test('headers matched by name, ignoring case and spaces, with the sheet spellings fixed', () => {
+    expect(headerKey('PCIC  INCOME')).toBe(headerKey('PCIC Income'))
+    expect(headerKey('Gas,Oil and Lubs')).toBe(headerKey('Gas, Oil and Lubs'))
+    expect(headerKey('comission')).toBe(headerKey('Commission'))
+    expect(headerKey('Meeting & Confirence')).toBe(headerKey('Meeting & Conference'))
+    expect(headerKey('Affiliiation')).toBe(headerKey('Affiliation'))
+    expect(headerKey('Incentives @ Allowances')).toBe(headerKey('Incentives & Allowances'))
+    expect(headerKey('Prof. Fee')).toBe(headerKey('Professional Fee'))
+    expect(headerKey('Repair & Maint')).toBe(headerKey('Repair & Maintenance'))
+    expect(headerKey('GA EXPENSES')).toBe(headerKey('GA Expenses'))
+    expect(columnLetter(col('BH'))).toBe('BH')
+  })
+
+  test('the ledger sheet with the trailing space, not its copy', () => {
+    expect(findLedgerSheet(['LEDGER 2026 (5)', 'LEDGER 2026 ', 'Cash receipts 2026'])).toBe('LEDGER 2026 ')
+  })
+})
+
+describe('Cash Ledger import: the plan', () => {
+  const plan = planImport(workbook(), 2026)
+
+  test('beginning balance, entries in sheet order, the row-1 totals and formula-only rows left out', () => {
+    expect(plan.beginningCents).toBe(14229600)
+    expect(plan.rows.map((row) => row.sheetRow)).toEqual([4, 5, 6, 7, 8, 9, 10, 11])
+    expect(plan.rows[0]).toMatchObject({ date: '2026-01-01', particulars: 'Poultry sales', orNo: '768' })
+    expect(plan.columns.filter((column) => column.type === 'expense')).toHaveLength(EXPENSE.length)
+    expect(plan.errors).toEqual([])
+  })
+
+  test('a 2025 date is put into 2026 and shown', () => {
+    expect(plan.rows[4]).toMatchObject({ date: '2026-04-16', dateNote: 'Dated 2025-04-16, outside 2026; imported as 2026-04-16.' })
+  })
+
+  test('where the sheet itself went wrong: typed Debit, a balance that forgot a credit', () => {
+    expect(plan.typedMismatch).toEqual([{ sheetRow: 6, column: 'Debit', typed: 20000, categories: 10000 }])
+    // Row 6: the balance followed the typed 200 instead of 100; row 7: the credit was never subtracted.
+    expect(plan.balanceBreaks.map((item) => [item.sheetRow, item.jump])).toEqual([[6, 10000], [7, 1086800]])
+    expect(plan.sheetEnding).toEqual({ cents: -868000, sheetRow: 12 })
+  })
+
+  test('the Cash receipts sheet compared OR# by OR#', () => {
+    expect(plan.receipts.map((receipt) => receipt.orNo)).toEqual(['768', '769', '795', '878', '879'])
+    expect(plan.onlyInReceipts.map((receipt) => receipt.orNo)).toEqual(['879'])
+    expect(plan.amountDiffers.map((item) => [item.row.orNo, item.ledgerCents, item.receipt.total])).toEqual([['769', 10000, 10000000]])
+    expect(plan.noAmount.map((item) => [item.row.orNo, item.row.cancelled, item.receipt?.total ?? null])).toEqual([['795', true, null], ['878', false, 7586812]])
+  })
+
+  test('the ledger sheet version by default; totals per category from the amounts', () => {
+    const result = buildImport(plan, categories, none())
+    expect(result.unresolved).toEqual([])
+    expect(result.receipts).toBe(2)
+    expect(result.disbursements).toBe(4)
+    expect(result.debit).toBe(68821100 + 10000)
+    expect(result.credit).toBe(83858700 + 1086800 + 50000 + 30000)
+    expect(result.byCategory.get(byName('Commission'))).toBe(97400)
+    expect(result.byCategory.get(byName('Social Community Service'))).toBe(10000)
+    expect(result.entries[0]).toEqual({ source: 'Row 4', entryDate: '2026-01-01', entryType: 'receipt', particulars: 'Poultry sales', orNo: '768', cvNo: null, remarks: null, lines: [{ categoryId: byName('Poultry Sales'), amount: '688211.00' }] })
+    // The system's ending balance: 142,296 + receipts - disbursements, whatever the sheet's G column says.
+    expect(14229600 + result.debit - result.credit).toBe(-1964800)
+    expect(plan.sheetEnding!.cents - (14229600 + result.debit - result.credit)).toBe(10000 + 1086800)
+  })
+
+  test('the versions the person ticks', () => {
+    const choices = none()
+    choices.useReceiptsVersion = new Set(['769', '878'])
+    choices.addFromReceipts = new Set(['879'])
+    const result = buildImport(plan, categories, choices)
+    expect(result.entries.filter((entry) => entry.entryType === 'receipt').map((entry) => [entry.orNo, entry.lines[0].amount])).toEqual([
+      ['768', '688211.00'], ['769', '100000.00'], ['878', '75868.12'], ['879', '33913.21'],
+    ])
+    expect(result.entries.find((entry) => entry.orNo === '769')!.source).toBe('Row 6 (Cash receipts row 6)')
+    expect(result.entries.at(-1)).toMatchObject({ source: 'Cash receipts row 9', entryDate: '2026-10-01', particulars: 'PCIC' })
+  })
+
+  test('a header with no category waits until it is matched', () => {
+    const fewer = categories.filter((item) => item.name !== 'Commission')
+    const result = buildImport(plan, fewer, none())
+    expect(result.unresolved.map((column) => column.header)).toEqual(['comission'])
+    const mapped = buildImport(plan, fewer, { ...none(), columnMap: new Map([[headerKey('comission'), byName('Misc')]]) })
+    expect(mapped.unresolved).toEqual([])
+    expect(mapped.byCategory.get(byName('Misc'))).toBe(790 * 100 + 97400)
+  })
+})
