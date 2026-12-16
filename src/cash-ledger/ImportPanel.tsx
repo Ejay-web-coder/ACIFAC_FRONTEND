@@ -118,7 +118,7 @@ export function ImportPanel() {
   const sheetGap = plan?.sheetEnding ? plan.sheetEnding.cents - ending : 0;
 
   return (
-    <section className={card}>
+    <section id="import" className={`${card} scroll-mt-4`}>
       <header className="border-b border-gray-100 px-4 py-3 sm:px-5">
         <h2 className="text-base font-semibold text-gray-900">Import from Excel</h2>
         <p className="text-sm text-gray-500">
@@ -214,8 +214,8 @@ export function ImportPanel() {
                         `${formatAmount(ledgerCents)} · ${row.particulars}, ${formatDate(row.date, true)} (row ${row.sheetRow})`,
                         `${formatAmount(receipt.total)} · ${receipt.particulars}, ${formatDate(receipt.date, true)} (row ${receipt.sheetRow})`,
                         <span key="k" className="flex flex-wrap gap-3">
-                          <label className="inline-flex items-center gap-1"><input type="radio" name={`keep-${key}`} checked={!useReceipt} onChange={() => toggle('useReceiptsVersion', key, false)} className="accent-green-600" />Ledger</label>
-                          <label className="inline-flex items-center gap-1"><input type="radio" name={`keep-${key}`} checked={useReceipt} onChange={() => toggle('useReceiptsVersion', key, true)} className="accent-green-600" />Cash receipts</label>
+                          <label className="inline-flex items-center gap-1 text-sm"><input type="radio" name={`keep-${key}`} checked={!useReceipt} onChange={() => toggle('useReceiptsVersion', key, false)} className="accent-green-600" />Ledger</label>
+                          <label className="inline-flex items-center gap-1 text-sm"><input type="radio" name={`keep-${key}`} checked={useReceipt} onChange={() => toggle('useReceiptsVersion', key, true)} className="accent-green-600" />Cash receipts</label>
                         </span>,
                       ];
                     })} />
@@ -228,7 +228,7 @@ export function ImportPanel() {
                       String(row.sheetRow), row.orNo ?? '', `${row.particulars}, ${formatDate(row.date, true)}`,
                       receipt ? `${formatAmount(receipt.total)} (row ${receipt.sheetRow})` : row.cancelled ? 'Cancelled' : 'Not there either',
                       receipt
-                        ? <label key="u" className="inline-flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4 accent-green-600" checked={choices.useReceiptsVersion.has(receipt.orNo.toUpperCase())} onChange={(event) => toggle('useReceiptsVersion', receipt.orNo.toUpperCase(), event.target.checked)} />Import the Cash receipts amount</label>
+                        ? <label key="u" className="inline-flex items-center gap-1.5 text-sm"><input type="checkbox" className="h-4 w-4 accent-green-600" checked={choices.useReceiptsVersion.has(receipt.orNo.toUpperCase())} onChange={(event) => toggle('useReceiptsVersion', receipt.orNo.toUpperCase(), event.target.checked)} />Import the Cash receipts amount</label>
                         : <span key="n" className="text-xs text-gray-500">Not imported (no amount){row.cancelled ? '; it shows under Missing OR#' : ''}</span>,
                     ])} />
                   </SubBlock>
@@ -267,7 +267,7 @@ export function ImportPanel() {
                   const list = orderedCategories(categories, type).filter((category) => result.byCategory.get(category.id));
                   const total = list.reduce((sum, category) => sum + (result.byCategory.get(category.id) ?? 0), 0);
                   return (
-                    <table key={type} className="w-full text-sm">
+                    <table key={type} className="w-full self-start text-sm">
                       <thead><tr><th className="py-1 text-left text-xs font-semibold uppercase text-gray-500">{type === 'income' ? 'Income' : 'Expense'}</th><th /></tr></thead>
                       <tbody>
                         {list.map((category) => <tr key={category.id} className="border-t border-gray-100"><td className="py-1">{categoryName(category.id)}</td><td className={`py-1 ${num}`}>{formatAmount(result.byCategory.get(category.id) ?? 0)}</td></tr>)}

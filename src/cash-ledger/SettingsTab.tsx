@@ -1,6 +1,7 @@
 // Cash Ledger settings: the years (beginning balance, closing), the categories
 // (add, rename, reorder, deactivate) and the one-time import of the Excel file.
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useLocation } from 'react-router-dom';
 import { ArrowDown, ArrowUp, Check, Lock, LockOpen, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { confirmAction } from '../app/components/common/ConfirmDialog';
@@ -13,11 +14,20 @@ import { centsOf, centsToText, formatAmount, parseCents } from './money';
 import { AmountInput, inputClass, labelClass, num, primaryButton, smallButton, td, th } from './ui';
 
 export function SettingsTab() {
+  const { year, loading } = useCashLedger();
+  const { hash } = useLocation();
+  // While the selected year has no entries the import comes first: that is how its data gets in.
+  const importFirst = Boolean(year && year.entryCount === 0 && !year.isClosed);
+  useEffect(() => {
+    if (hash !== '#import' || loading) return;
+    document.getElementById('import')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [hash, loading]);
   return (
     <div className="space-y-5">
+      {importFirst && <ImportPanel />}
       <YearsSection />
       <CategoriesSection />
-      <ImportPanel />
+      {!importFirst && <ImportPanel />}
     </div>
   );
 }
@@ -29,7 +39,9 @@ function YearsSection() {
   const [editing, setEditing] = useState<{ id: number; value: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const suggestedYear = years.length ? Math.max(...years.map((item) => item.year)) + 1 : new Date().getFullYear();
-  const [newYear, setNewYear] = useState(String(suggestedYear));
+  // The year after the newest one until it is typed over (the years load after this first renders).
+  const [newYearTyped, setNewYearTyped] = useState<string | null>(null);
+  const newYear = newYearTyped ?? String(suggestedYear);
   const [beginningTyped, setBeginningTyped] = useState<string | null>(null);
   // The new year's beginning balance: the previous year's ending balance until it is typed over.
   const previous = useMemo(() => years.filter((item) => item.year < Number(newYear)).sort((a, b) => b.year - a.year)[0] ?? null, [years, newYear]);
@@ -61,7 +73,7 @@ function YearsSection() {
       selectYear(result.data.id);
       return result;
     }, 'Unable to add the year.');
-    if (ok) { setNewYear(String(year + 1)); setBeginningTyped(null); }
+    if (ok) { setNewYearTyped(null); setBeginningTyped(null); }
   };
 
   const saveBeginning = async (item: LedgerYear) => {
@@ -133,7 +145,7 @@ function YearsSection() {
       </div>
       <form onSubmit={(event) => void add(event)} className="flex flex-wrap items-end gap-3 border-t border-gray-100 px-4 py-4 sm:px-5">
         <label className={labelClass}>Add year
-          <input type="number" min={2000} max={2100} value={newYear} onChange={(event) => { setNewYear(event.target.value); setBeginningTyped(null); }} className={`${inputClass} mt-1 w-28`} />
+          <input type="number" min={2000} max={2100} value={newYear} onChange={(event) => { setNewYearTyped(event.target.value); setBeginningTyped(null); }} className={`${inputClass} mt-1 w-28`} />
         </label>
         <label className={labelClass}>Beginning balance
           <span className="mt-1 block w-44"><AmountInput value={beginning} onChange={setBeginningTyped} ariaLabel="Beginning balance of the new year" /></span>

@@ -3,8 +3,8 @@
 // own: its pages are reached only from its own tab bar, it calls only
 // /api/cash-ledger, and nothing else in the system uses this folder. Removing the
 // folder, its route in App.tsx and its sidebar item in Layout.tsx removes it.
-import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
-import { BarChart3, BookOpen, CirclePlus, FileText, HandCoins, LayoutDashboard, Lock, Receipt, Settings as SettingsIcon, type LucideIcon } from 'lucide-react';
+import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { BarChart3, BookOpen, CirclePlus, FileText, FileUp, HandCoins, LayoutDashboard, Lock, Receipt, Settings as SettingsIcon, type LucideIcon } from 'lucide-react';
 import { CashLedgerProvider, useCashLedger } from './CashLedgerContext';
 import { DashboardTab } from './DashboardTab';
 import { EntryForm } from './EntryForm';
@@ -35,6 +35,9 @@ export function CashLedger() {
 function CashLedgerShell() {
   const { years, year, selectYear, error, loading } = useCashLedger();
   const noYears = !loading && !years.length;
+  const { pathname } = useLocation();
+  // A year with no entries yet: point to the Excel import (not on Settings, where it is, nor on the entry form).
+  const showImportHint = !loading && !error && year && year.entryCount === 0 && !year.isClosed && !/\/cash-ledger\/(settings|new|edit)/.test(pathname);
 
   return (
     <div className="mx-auto max-w-[1600px] space-y-5">
@@ -68,6 +71,17 @@ function CashLedgerShell() {
       </nav>
 
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
+      {showImportHint && year && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-green-900">
+            <span className="font-semibold">{year.year} has no entries yet.</span> Bring in the Excel cash book (sheet &ldquo;LEDGER {year.year}&rdquo;), or type the entries one by one under New Entry.
+          </p>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <NavLink to="/cash-ledger/settings#import" className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-green-600 px-4 text-sm font-semibold text-white hover:bg-green-700"><FileUp className="h-4 w-4" />Import from Excel</NavLink>
+            <NavLink to="/cash-ledger/new" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-green-300 bg-white px-4 text-sm font-semibold text-green-800 hover:bg-green-100"><CirclePlus className="h-4 w-4" />New entry</NavLink>
+          </div>
+        </div>
+      )}
       {noYears ? (
         <Routes>
           <Route path="settings" element={<SettingsTab />} />
