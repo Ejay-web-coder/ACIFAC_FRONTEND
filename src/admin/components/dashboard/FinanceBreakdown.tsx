@@ -24,14 +24,14 @@ const CAPITAL_PARTS: Record<string, { text: string; href?: string; module?: stri
   shareCapital: { text: 'Share capital the members contributed.', href: '/admin/savings', module: 'Savings & Share Capital', icon: Landmark },
   savings: { text: 'Members\' savings: deposits less withdrawals.', href: '/admin/savings', module: 'Savings & Share Capital', icon: PiggyBank },
   loans: { text: 'Loan payments collected less the loans released: below zero while money lent out is still to be collected.', href: '/admin/loans', module: 'Loans & Payments', icon: PhilippinePeso },
-  machinery: { text: 'Rental and service fees collected and other machinery income, less machinery expenses.', href: '/admin/machinery', module: 'Machinery Operations', icon: Tractor },
+  machinery: { text: 'Rental and service fees collected, harvest bags sold and other machinery income, less machinery expenses.', href: '/admin/machinery', module: 'Machinery Operations', icon: Tractor },
   kadiwa: { text: 'Net sales: sales less the expenses entered with each sale.', href: '/admin/kadiwa', module: 'Kadiwa Store', icon: Store },
 };
 
 // Where the net income comes from.
 const INCOME_SOURCES: Array<{ key: 'kadiwa' | 'machinery' | 'loans'; title: string; text: string; href: string; module: string; icon: Icon }> = [
   { key: 'kadiwa', title: 'Kadiwa Store income', text: 'Net sales: sales less the expenses entered with each sale.', href: '/admin/kadiwa', module: 'Kadiwa Store', icon: Store },
-  { key: 'machinery', title: 'Machinery income', text: 'Rental fees of rentals that have started, service fees collected and other income, less machinery expenses.', href: '/admin/machinery', module: 'Machinery Operations', icon: Tractor },
+  { key: 'machinery', title: 'Machinery income', text: 'Rental fees of rentals that have started, service fees collected, harvest bags sold and other income, less machinery expenses.', href: '/admin/machinery', module: 'Machinery Operations', icon: Tractor },
   { key: 'loans', title: 'Loan income', text: 'Interest and late penalties collected from loan payments. Principal repaid is not income.', href: '/admin/loans', module: 'Loans & Payments', icon: PhilippinePeso },
 ];
 
