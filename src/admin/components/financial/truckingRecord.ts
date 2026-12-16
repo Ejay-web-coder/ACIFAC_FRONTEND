@@ -16,7 +16,8 @@
 // shown on its last row. The percents are kept per sheet. Any computed cell can be
 // typed over for one row; clearing it makes it automatic again.
 //
-// The sheets are kept in this browser (localStorage), like the harvester ledgers.
+// Save keeps the sheets on the server for every administrator, like the harvester
+// ledgers; until then they are kept in this browser (localStorage).
 
 export type TruckField =
   | 'fare' | 'netKg' | 'pamasahe' | 'expenses' | 'food' | 'maintenance' | 'driver' | 'coop' | 'netIncome' | 'utang';
@@ -280,15 +281,23 @@ function cleanSheet(value: unknown): TruckSheet | null {
   };
 }
 
+/** A book read back (from this browser or the server), or null when it has no sheet that can be read. */
+export function cleanTruckingBook(value: unknown): TruckingBook | null {
+  if (!value || typeof value !== 'object') return null;
+  const parsed = value as Partial<TruckingBook>;
+  const sheets = Array.isArray(parsed.sheets) ? parsed.sheets.map(cleanSheet).filter((sheet): sheet is TruckSheet => sheet !== null) : [];
+  if (!sheets.length) return null;
+  const activeSheetId = sheets.some((sheet) => sheet.id === parsed.activeSheetId) ? String(parsed.activeSheetId) : sheets[0].id;
+  return { version: 1, activeSheetId, sheets };
+}
+
+/** Whether any sheet has a trip entered. */
+export const truckingBookHasRows = (book: TruckingBook) => book.sheets.some((sheet) => filledTruckRows(sheet).length > 0);
+
 export function loadTruckingBook(storage: Pick<Storage, 'getItem'> | null = safeStorage()): TruckingBook {
   try {
     const raw = storage?.getItem(TRUCKING_STORAGE_KEY);
-    if (!raw) return newTruckingBook();
-    const parsed = JSON.parse(raw) as Partial<TruckingBook>;
-    const sheets = Array.isArray(parsed.sheets) ? parsed.sheets.map(cleanSheet).filter((sheet): sheet is TruckSheet => sheet !== null) : [];
-    if (!sheets.length) return newTruckingBook();
-    const activeSheetId = sheets.some((sheet) => sheet.id === parsed.activeSheetId) ? String(parsed.activeSheetId) : sheets[0].id;
-    return { version: 1, activeSheetId, sheets };
+    return (raw && cleanTruckingBook(JSON.parse(raw))) || newTruckingBook();
   } catch {
     return newTruckingBook();
   }

@@ -1,7 +1,8 @@
 // The trucking record on the Financial Record page: one sheet per truck, as the
 // office keeps it in Excel ("TRUCKING RECORD"), with the shares computed as on
 // the sheet. An Excel file in that layout can be imported (shown first, then
-// added), and every sheet can be downloaded as Excel or PDF. Kept in this browser.
+// added), and every sheet can be downloaded as Excel or PDF. Save keeps it on the
+// server for every admin; until then it is kept in this browser.
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
   Calculator, Download, FileSpreadsheet, FileUp, Files, HandCoins, Plus, Receipt, RotateCcw, Trash2, TriangleAlert, Truck, TrendingUp, UserRound, Wallet,
@@ -18,16 +19,20 @@ import { TruckingGrid, type TruckCellField } from './TruckingGrid';
 import { downloadTruckingWorkbook, planTruckingImport, readTruckingWorkbook, type TruckingImportPlan } from './truckingExcel';
 import { downloadTruckingPdf } from './truckingPdf';
 import {
-  DEFAULT_TRUCK_RATES, filledTruckRows, isTruckRowEmpty, loadTruckingBook, newTruckRow, newTruckSheet, nextMark, saveTruckingBook, truckCells, truckSheetTitle,
-  truckTotals, type TruckAutoField, type TruckRateKey, type TruckRow, type TruckSheet, type TruckingBook,
+  DEFAULT_TRUCK_RATES, TRUCKING_STORAGE_KEY, cleanTruckingBook, filledTruckRows, isTruckRowEmpty, loadTruckingBook, newTruckRow, newTruckSheet, nextMark, saveTruckingBook,
+  truckCells, truckSheetTitle, truckTotals, truckingBookHasRows, type TruckAutoField, type TruckRateKey, type TruckRow, type TruckSheet,
 } from './truckingRecord';
+import { SaveButton, SyncNotice } from './SharedBookBar';
+import { useSharedBook } from './useSharedBook';
 
 const TRUCKS_LIST_ID = 'trucking-record-trucks';
 const CARGOES = ['CORN', 'PALAY', 'ONION'];
 
 export function TruckingRecord() {
-  const [book, setBook] = useState<TruckingBook>(() => loadTruckingBook());
-  const [saved, setSaved] = useState(true);
+  const [book, setBook, sync] = useSharedBook({
+    kind: 'trucking', label: 'trucking record', storageKey: TRUCKING_STORAGE_KEY,
+    loadLocal: loadTruckingBook, saveLocal: saveTruckingBook, clean: cleanTruckingBook, hasRows: truckingBookHasRows,
+  });
   const [paper, setPaper] = useState<PaperSize>(loadPaper);
   const [showRates, setShowRates] = useState(false);
   const [busy, setBusy] = useState<'pdf' | 'pdfAll' | 'excel' | 'read' | null>(null);
@@ -41,7 +46,6 @@ export function TruckingRecord() {
 
   useEffect(() => {
     bookRef.current = book;
-    setSaved(saveTruckingBook(book));
     if (focusRow.current) {
       const id = focusRow.current;
       focusRow.current = null;
@@ -276,10 +280,11 @@ export function TruckingRecord() {
 
       <SectionCard
         title="Trucking record"
-        description="One sheet per truck, as on the Excel trucking record. Import that file, or type the trips in."
+        description="One sheet per truck, as on the Excel trucking record. Import that file or type the trips in, then Save it for every admin."
         bodyClassName="p-0"
         actions={(
           <>
+            <SaveButton sync={sync} />
             <button type="button" onClick={() => fileInput.current?.click()} disabled={busy !== null} className={secondaryButton}>
               <FileUp className="h-4 w-4" />{busy === 'read' ? 'Reading…' : 'Import Excel'}
             </button>
@@ -295,12 +300,14 @@ export function TruckingRecord() {
                 <Files className="h-4 w-4" />{busy === 'pdfAll' ? 'Making PDF…' : `All trucks (${book.sheets.length})`}
               </button>
             )}
-            <button type="button" onClick={() => void download('pdf')} disabled={busy !== null} className={primaryButton}>
+            <button type="button" onClick={() => void download('pdf')} disabled={busy !== null} className={secondaryButton}>
               <Download className="h-4 w-4" />{busy === 'pdf' ? 'Making PDF…' : 'Download PDF'}
             </button>
           </>
         )}
       >
+        <SyncNotice sync={sync} label="trucking record" download="Excel file" />
+
         <div className="flex items-end gap-1 overflow-x-auto border-b border-gray-100 px-3 pt-3 sm:px-4" role="tablist" aria-label="Trucks">
           {book.sheets.map((item) => {
             const active = item.id === sheet.id;
@@ -380,13 +387,6 @@ export function TruckingRecord() {
             </button>
           </div>
         )}
-
-        {!saved && (
-          <p className="flex items-start gap-2 border-t border-red-100 bg-red-50 px-4 py-3 text-sm text-red-800 sm:px-5" role="alert">
-            <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
-            This browser is not keeping your entries (a private window, or storage is full or blocked). Download the Excel file before you close this page.
-          </p>
-        )}
       </SectionCard>
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-6">
@@ -417,10 +417,6 @@ export function TruckingRecord() {
           onAddRow={onAddRow}
         />
       </SectionCard>
-
-      <p className="text-center text-xs text-gray-500">
-        {saved ? 'Saved in this browser as you type. Use the same computer and browser to continue later, or download the Excel file.' : 'Not saved in this browser.'}
-      </p>
 
       {plan && <ImportPreview plan={plan} onCancel={() => setPlan(null)} onConfirm={confirmImport} />}
     </div>

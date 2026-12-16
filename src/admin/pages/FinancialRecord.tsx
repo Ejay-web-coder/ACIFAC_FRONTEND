@@ -1,9 +1,10 @@
 // Financial Record: the harvesters' ledgers (one sheet per machine, e.g. YANMAR,
 // KUBOTA) entered as on the paper ledger, then downloaded as a PDF laid out the
-// same way. The sheets are kept in this browser as they are typed.
+// same way. Save keeps them on the server for every admin (useSharedBook); until
+// then they are kept in this browser as they are typed.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDownUp, Calculator, Download, Files, LandPlot, Plus, Receipt, RotateCcw, Trash2, TrendingDown, TrendingUp, TriangleAlert, Truck, Wheat,
+  ArrowDownUp, Calculator, Download, Files, LandPlot, Plus, Receipt, RotateCcw, Trash2, TrendingDown, TrendingUp, Truck, Wheat,
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -11,14 +12,16 @@ import { SectionCard, StatCard } from '../../app/components/common/UiKit';
 import { confirmAction } from '../../app/components/common/ConfirmDialog';
 import { fetchMachineryCatalog } from '../../app/services/authApi';
 import { formatPeso } from '../../utils/money';
-import { inputClass, labelClass, primaryButton, secondaryButton } from '../components/machinery/shared';
+import { inputClass, labelClass, secondaryButton } from '../components/machinery/shared';
 import { LedgerGrid, type CellField } from '../components/financial/LedgerGrid';
 import {
-  DEFAULT_RATES, RATE_FIELDS, areaLabel, filledRows, formatCell, isAutoField, isRowEmpty, isTractorSheet, loadBook, newBook, newRow, newSheet, saveBook, sheetTitle,
-  sheetTotals, sortRowsByDate, type AutoField, type FinancialRecordBook, type LedgerRow, type LedgerSheet, type RateKey,
+  DEFAULT_RATES, RATE_FIELDS, STORAGE_KEY, areaLabel, bookHasRows, cleanBook, filledRows, formatCell, isAutoField, isRowEmpty, isTractorSheet, loadBook, newBook, newRow,
+  newSheet, saveBook, sheetTitle, sheetTotals, sortRowsByDate, type AutoField, type LedgerRow, type LedgerSheet, type RateKey,
 } from '../components/financial/financialRecord';
 import { PAPER_SIZES, downloadFinancialRecordPdf, loadPaper, savePaper, type PaperSize } from '../components/financial/financialRecordPdf';
 import { TruckingRecord } from '../components/financial/TruckingPanel';
+import { SaveButton, SyncNotice } from '../components/financial/SharedBookBar';
+import { useSharedBook } from '../components/financial/useSharedBook';
 
 const MACHINES_LIST_ID = 'financial-record-machines';
 
@@ -53,8 +56,10 @@ export function FinancialRecord() {
 }
 
 function HarvesterLedgers() {
-  const [book, setBook] = useState<FinancialRecordBook>(() => loadBook());
-  const [saved, setSaved] = useState(true);
+  const [book, setBook, sync] = useSharedBook({
+    kind: 'harvesters', label: 'harvester ledgers', storageKey: STORAGE_KEY,
+    loadLocal: loadBook, saveLocal: saveBook, clean: cleanBook, hasRows: bookHasRows,
+  });
   const [paper, setPaper] = useState<PaperSize>(loadPaper);
   const [showRates, setShowRates] = useState(false);
   const [exporting, setExporting] = useState<'sheet' | 'all' | null>(null);
@@ -67,10 +72,8 @@ function HarvesterLedgers() {
   const focusMachine = useRef(false);
   const machineInput = useRef<HTMLInputElement>(null);
 
-  // Kept in this browser on every change.
   useEffect(() => {
     bookRef.current = book;
-    setSaved(saveBook(book));
     if (focusRow.current) {
       const id = focusRow.current;
       focusRow.current = null;
@@ -240,10 +243,11 @@ function HarvesterLedgers() {
 
       <SectionCard
         title="Harvester ledgers"
-        description="One sheet per machine, as on the paper ledger. Download it as a PDF to print or file."
+        description="One sheet per machine, as on the paper ledger. Save it for every admin, or download it as a PDF to print or file."
         bodyClassName="p-0"
         actions={(
           <>
+            <SaveButton sync={sync} />
             <label className="sr-only" htmlFor="financial-record-paper">Paper size</label>
             <select id="financial-record-paper" value={paper} onChange={(event) => setPaper(event.target.value as PaperSize)} className="h-10 rounded-xl border border-gray-300 bg-white px-3 text-sm" title="Paper size (landscape)">
               {PAPER_SIZES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
@@ -253,12 +257,14 @@ function HarvesterLedgers() {
                 <Files className="h-4 w-4" />{exporting === 'all' ? 'Making PDF…' : `All machines (${book.sheets.length})`}
               </button>
             )}
-            <button type="button" onClick={() => void exportPdf('sheet')} disabled={exporting !== null} className={primaryButton}>
+            <button type="button" onClick={() => void exportPdf('sheet')} disabled={exporting !== null} className={secondaryButton}>
               <Download className="h-4 w-4" />{exporting === 'sheet' ? 'Making PDF…' : 'Download PDF'}
             </button>
           </>
         )}
       >
+        <SyncNotice sync={sync} label="harvester ledgers" download="PDF" />
+
         {/* One tab per machine */}
         <div className="flex items-end gap-1 overflow-x-auto border-b border-gray-100 px-3 pt-3 sm:px-4" role="tablist" aria-label="Machines">
           {book.sheets.map((item) => {
@@ -334,13 +340,6 @@ function HarvesterLedgers() {
             </button>
           </div>
         )}
-
-        {!saved && (
-          <p className="flex items-start gap-2 border-t border-red-100 bg-red-50 px-4 py-3 text-sm text-red-800 sm:px-5" role="alert">
-            <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
-            This browser is not keeping your entries (a private window, or storage is full or blocked). Download the PDF before you close this page.
-          </p>
-        )}
       </SectionCard>
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
@@ -370,10 +369,6 @@ function HarvesterLedgers() {
           onAddRow={onAddRow}
         />
       </SectionCard>
-
-      <p className="text-center text-xs text-gray-500">
-        {saved ? 'Saved in this browser as you type. Use the same computer and browser to continue later.' : 'Not saved in this browser.'}
-      </p>
     </div>
   );
 }

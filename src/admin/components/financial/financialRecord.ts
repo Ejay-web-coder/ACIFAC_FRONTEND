@@ -13,7 +13,8 @@
 // The rates are kept per sheet. Any of these can be typed over for one row; clearing
 // the cell makes it automatic again.
 //
-// The sheets are kept in this browser (localStorage) until a PDF is made.
+// Save keeps the sheets on the server for every administrator (useSharedBook);
+// until then they are kept in this browser (localStorage) as they are typed.
 
 export type NumericField =
   | 'area' | 'ani' | 'hunos' | 'diesel' | 'sako' | 'maintenance' | 'misc' | 'food'
@@ -260,16 +261,24 @@ function cleanSheet(value: unknown): LedgerSheet | null {
   };
 }
 
+/** A book read back (from this browser or the server), or null when it has no sheet that can be read. */
+export function cleanBook(value: unknown): FinancialRecordBook | null {
+  if (!value || typeof value !== 'object') return null;
+  const parsed = value as Partial<FinancialRecordBook>;
+  const sheets = Array.isArray(parsed.sheets) ? parsed.sheets.map(cleanSheet).filter((sheet): sheet is LedgerSheet => sheet !== null) : [];
+  if (!sheets.length) return null;
+  const activeSheetId = sheets.some((sheet) => sheet.id === parsed.activeSheetId) ? String(parsed.activeSheetId) : sheets[0].id;
+  return { version: 1, activeSheetId, sheets };
+}
+
+/** Whether any sheet has a row entered. */
+export const bookHasRows = (book: FinancialRecordBook) => book.sheets.some((sheet) => filledRows(sheet).length > 0);
+
 /** The saved sheets, or a new book with one empty sheet when there are none (or they cannot be read). */
 export function loadBook(storage: Pick<Storage, 'getItem'> | null = safeStorage()): FinancialRecordBook {
   try {
     const raw = storage?.getItem(STORAGE_KEY);
-    if (!raw) return newBook();
-    const parsed = JSON.parse(raw) as Partial<FinancialRecordBook>;
-    const sheets = Array.isArray(parsed.sheets) ? parsed.sheets.map(cleanSheet).filter((sheet): sheet is LedgerSheet => sheet !== null) : [];
-    if (!sheets.length) return newBook();
-    const activeSheetId = sheets.some((sheet) => sheet.id === parsed.activeSheetId) ? String(parsed.activeSheetId) : sheets[0].id;
-    return { version: 1, activeSheetId, sheets };
+    return (raw && cleanBook(JSON.parse(raw))) || newBook();
   } catch {
     return newBook();
   }
