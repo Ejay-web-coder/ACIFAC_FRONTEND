@@ -40,7 +40,8 @@ export function ServicesPanel({ machinery, rentalRequests, operations = [] }: { 
   const setFilter = (field: keyof typeof filters, value: string) => { setFilters((current) => ({ ...current, [field]: value })); setPage(1); };
 
   const remove = async (service: MachineryService) => {
-    if (!(await confirmAction(`Delete the ${service.serviceType} service for ${service.clientName} on ${formatDate(service.serviceDate)}?`, { confirmLabel: 'Delete', danger: true }))) return;
+    const payments = service.amountPaid > 0 ? ` Its payments of ${peso(service.amountPaid)} are deleted with it and leave the collections.` : '';
+    if (!(await confirmAction(`Delete the ${service.serviceType} service for ${service.clientName} on ${formatDate(service.serviceDate)}?${payments}`, { confirmLabel: 'Delete', danger: true }))) return;
     try {
       await deleteService(service.id);
       toast.success('Service deleted');
@@ -68,9 +69,10 @@ export function ServicesPanel({ machinery, rentalRequests, operations = [] }: { 
   const clientBadge = (service: MachineryService) => <span className={`ml-2 rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${service.clientCategory === 'member' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700'}`}>{service.clientCategory === 'member' ? 'M' : 'NM'}</span>;
   const actionsOf = (service: MachineryService) => (
     <>
-      {!paidInHunos(service) && <button type="button" onClick={() => setPaying(service)} className="inline-flex items-center gap-1 rounded-lg bg-green-50 px-2.5 py-1.5 text-xs font-semibold text-green-800 hover:bg-green-100"><Receipt className="h-3.5 w-3.5" />{service.balance > 0 ? 'Receive Payment' : 'Payments'}</button>}
-      <button type="button" onClick={() => setEditing(service)} className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-800" aria-label={`Edit service for ${service.clientName}`}><Pencil className="h-4 w-4" /></button>
-      {service.amountPaid === 0 && <button type="button" onClick={() => void remove(service)} className="rounded-lg p-1.5 text-gray-500 hover:bg-red-50 hover:text-red-700" aria-label={`Delete service for ${service.clientName}`}><Trash2 className="h-4 w-4" /></button>}
+      {!paidInHunos(service) && <button type="button" onClick={() => setPaying(service)} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-green-50 px-2.5 py-1.5 text-xs font-semibold text-green-800 hover:bg-green-100"><Receipt className="h-3.5 w-3.5" />{service.balance > 0 ? 'Receive Payment' : 'Payments'}</button>}
+      {/* shrink-0: next to Receive Payment the icon buttons were squeezed to a few pixels. */}
+      <button type="button" onClick={() => setEditing(service)} title="Edit" className="shrink-0 rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-800" aria-label={`Edit service for ${service.clientName}`}><Pencil className="h-4 w-4" /></button>
+      <button type="button" onClick={() => void remove(service)} title="Delete" className="shrink-0 rounded-lg p-1.5 text-gray-500 hover:bg-red-50 hover:text-red-700" aria-label={`Delete service for ${service.clientName}`}><Trash2 className="h-4 w-4" /></button>
     </>
   );
 
@@ -186,7 +188,7 @@ export function ServicesPanel({ machinery, rentalRequests, operations = [] }: { 
                   <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-gray-700">{pesos(service, service.balance)}</td>
                   <td className="px-4 py-3"><ServiceStatusBadge service={service} /></td>
                   <td className="whitespace-nowrap px-4 py-3 text-right">
-                    <div className="inline-flex gap-1">{actionsOf(service)}</div>
+                    <div className="inline-flex items-center gap-1">{actionsOf(service)}</div>
                   </td>
                 </tr>
               ))}
