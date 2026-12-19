@@ -1,7 +1,6 @@
 // One entry opened from a list: its category breakdown, who entered and changed
 // it, Edit and Delete, and its history of changes.
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { History, Pencil, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { confirmAction } from '../app/components/common/ConfirmDialog';
@@ -9,6 +8,7 @@ import { errorMessage } from '../lib/api';
 import { formatDateTime } from '../utils/dateTime';
 import { deleteEntry, fetchHistory, type HistoryEvent } from './api';
 import { useCashLedger } from './CashLedgerContext';
+import { EntryEditModal } from './EntryForm';
 import type { LedgerRow } from './calc';
 import { centsOf, formatAmount } from './money';
 import { smallButton } from './ui';
@@ -16,10 +16,10 @@ import { smallButton } from './ui';
 const ACTIONS: Record<string, string> = { CREATED: 'Entered', UPDATED: 'Changed', DELETED: 'Deleted' };
 
 export function EntryDetails({ row }: { row: LedgerRow }) {
-  const navigate = useNavigate();
   const { categoryById, refresh, year } = useCashLedger();
   const [history, setHistory] = useState<{ events: HistoryEvent[]; imported: { fileName: string | null; importedBy: string | null; importedAt: string } | null } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
   const { entry } = row;
   const closed = Boolean(year?.isClosed);
 
@@ -63,7 +63,7 @@ export function EntryDetails({ row }: { row: LedgerRow }) {
           <p>Entered by {entry.createdBy ?? '—'} on {formatDateTime(entry.createdAt)}{entry.importId ? ' (imported from Excel)' : ''}</p>
           {entry.updatedAt !== entry.createdAt && <p>Last changed by {entry.updatedBy ?? '—'} on {formatDateTime(entry.updatedAt)}</p>}
           <div className="flex flex-wrap gap-2 pt-2">
-            <button type="button" onClick={() => navigate(`/cash-ledger/edit/${entry.id}`)} disabled={closed} className={smallButton}><Pencil className="h-3.5 w-3.5" />Edit</button>
+            <button type="button" onClick={() => setEditing(true)} disabled={closed} className={smallButton}><Pencil className="h-3.5 w-3.5" />Edit</button>
             <button type="button" onClick={() => void remove()} disabled={closed || busy} className={`${smallButton} text-red-700`}><Trash2 className="h-3.5 w-3.5" />Delete</button>
             <button type="button" onClick={() => void showHistory()} className={smallButton}><History className="h-3.5 w-3.5" />History</button>
           </div>
@@ -82,6 +82,7 @@ export function EntryDetails({ row }: { row: LedgerRow }) {
           {!history.events.length && !history.imported && <li>No history.</li>}
         </ol>
       )}
+      {editing && <EntryEditModal entry={entry} onClose={() => setEditing(false)} />}
     </div>
   );
 }

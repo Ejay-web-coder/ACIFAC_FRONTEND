@@ -1,6 +1,7 @@
 // Cash Ledger: small building blocks of its own pages. The styles copy the
 // system's look (green, rounded) without importing any other module's files.
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { createPortal } from 'react-dom';
 import { FileSpreadsheet, Printer } from 'lucide-react';
 import type { LedgerCategory } from './api';
 import { MONTHS, type Period } from './calc';
@@ -223,5 +224,30 @@ export function CategoryPicker({ options, value, onChange, onChosen, onEmptyEnte
         </ul>
       )}
     </div>
+  );
+}
+
+/**
+ * A window over the page (rendered at the end of the page, so a table row can open
+ * it). Escape closes it, unless a list inside it used Escape to close itself. A
+ * click outside does not, so typing is not lost by a stray click.
+ */
+export function LedgerModal({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = overflow; };
+  }, []);
+  return createPortal(
+    <div
+      className="acf-modal fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+      onKeyDown={(event) => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); onClose(); } }}
+    >
+      <div className="max-h-[94vh] w-full max-w-5xl overflow-y-auto rounded-2xl bg-gray-50 p-3 shadow-2xl sm:p-4">{children}</div>
+    </div>,
+    document.body,
   );
 }

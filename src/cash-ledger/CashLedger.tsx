@@ -37,7 +37,7 @@ function CashLedgerShell() {
   const noYears = !loading && !years.length;
   const { pathname } = useLocation();
   // A year with no entries yet: point to the Excel import (not on Settings, where it is, nor on the entry form).
-  const showImportHint = !loading && !error && year && year.entryCount === 0 && !year.isClosed && !/\/cash-ledger\/(settings|new|edit)/.test(pathname);
+  const showImportHint = !loading && !error && year && year.entryCount === 0 && !year.isClosed && !/\/cash-ledger\/(settings|new)/.test(pathname);
 
   return (
     <div className="mx-auto max-w-[1600px] space-y-5">
@@ -92,7 +92,6 @@ function CashLedgerShell() {
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<DashboardTab />} />
           <Route path="new" element={<EntryForm />} />
-          <Route path="edit/:entryId" element={<EntryForm />} />
           <Route path="ledger" element={<LedgerTab />} />
           <Route path="receipts" element={<EntryListTab type="receipt" />} />
           <Route path="disbursements" element={<EntryListTab type="disbursement" />} />

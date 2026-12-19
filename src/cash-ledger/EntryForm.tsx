@@ -1,18 +1,19 @@
-// New Entry (and Edit): a receipt or a disbursement with its amount lines. The
-// total and the balance before and after the entry are worked out as it is typed.
+// New Entry (and Edit, in a window over the list): a receipt or a disbursement with
+// its amount lines. The total and the balance before and after the entry are worked
+// out as it is typed.
 // Enter moves to the next field (on the last amount it adds a line; in an empty
 // new line it goes on to Remarks), Ctrl+Enter saves and starts the next entry.
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, ArrowDownCircle, ArrowUpCircle, History, Lock, Plus, Trash2 } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { AlertTriangle, ArrowDownCircle, ArrowUpCircle, History, Lock, Plus, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { errorMessage } from '../lib/api';
 import { dateOnlyToday } from '../utils/dateTime';
-import { createEntry, fetchEntry, fetchLastEntryOf, saveEntry, type EntryType, type LedgerEntry } from './api';
+import { createEntry, fetchLastEntryOf, saveEntry, type EntryType, type LedgerEntry } from './api';
 import { useCashLedger } from './CashLedgerContext';
 import { balanceBeforePosition, categoryTypeFor, nextNumber } from './calc';
 import { centsToText, formatAmount, parseCents } from './money';
-import { AmountInput, CategoryPicker, inputClass, labelClass, primaryButton, secondaryButton, smallButton } from './ui';
+import { AmountInput, CategoryPicker, LedgerModal, inputClass, labelClass, primaryButton, secondaryButton, smallButton } from './ui';
 
 const TYPE_KEY = 'acifac.cashLedger.lastType';
 const PARTICULARS_LIST = 'cash-ledger-particulars';
@@ -26,32 +27,21 @@ function lastType(): EntryType {
 }
 
 export function EntryForm() {
-  const { entryId } = useParams();
-  const editId = entryId ? Number(entryId) : null;
-  const { entries, year, loading, selectYear, refresh } = useCashLedger();
-  const [missing, setMissing] = useState(false);
-  const entry = editId ? entries.find((item) => item.id === editId) ?? null : null;
-
-  // Editing an entry of another year: that year is opened first; one added meanwhile: the year is reloaded.
-  useEffect(() => {
-    if (!editId || entry || loading) return;
-    let active = true;
-    fetchEntry(editId)
-      .then((found) => {
-        if (!active || !year) return;
-        if (found.yearId !== year.id) selectYear(found.yearId);
-        else void refresh();
-      })
-      .catch(() => { if (active) setMissing(true); });
-    return () => { active = false; };
-  }, [editId, entry, loading, year, selectYear, refresh]);
-
-  if (editId && missing) return <div className="rounded-2xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-600">This entry no longer exists.</div>;
-  if (!year || (editId && !entry)) return <div className="rounded-2xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">Loading…</div>;
-  return <EntryFormBody key={editId ?? `new-${year.id}`} entry={entry} />;
+  const { year } = useCashLedger();
+  if (!year) return <div className="rounded-2xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">Loading…</div>;
+  return <EntryFormBody key={`new-${year.id}`} entry={null} />;
 }
 
-function EntryFormBody({ entry }: { entry: LedgerEntry | null }) {
+/** Edit opened from an entry's details: the same form in a window; Save or Cancel closes it. */
+export function EntryEditModal({ entry, onClose }: { entry: LedgerEntry; onClose: () => void }) {
+  return (
+    <LedgerModal label={`Edit ${entry.entryType}`} onClose={onClose}>
+      <EntryFormBody entry={entry} onClose={onClose} />
+    </LedgerModal>
+  );
+}
+
+function EntryFormBody({ entry, onClose }: { entry: LedgerEntry | null; onClose?: () => void }) {
   const navigate = useNavigate();
   const location = useLocation();
   const carried = (location.state ?? {}) as { date?: string; type?: EntryType };
@@ -201,10 +191,10 @@ function EntryFormBody({ entry }: { entry: LedgerEntry | null }) {
       try { window.localStorage.setItem(TYPE_KEY, type); } catch { /* only a convenience */ }
       toast.success(result.message ?? 'Saved.');
       await refresh();
-      if (then === 'done') {
+      if (onClose) {
+        onClose();
+      } else if (then === 'done') {
         navigate(`/cash-ledger/ledger?entry=${result.data.id}`);
-      } else if (editing) {
-        navigate('/cash-ledger/new', { state: { date, type } });
       } else {
         // Save & New: same date and type, everything else cleared, back to Particulars.
         setParticulars('');
@@ -248,7 +238,10 @@ function EntryFormBody({ entry }: { entry: LedgerEntry | null }) {
       <div className="space-y-5 rounded-2xl border border-gray-200 bg-white p-4 shadow-[var(--shadow-card)] sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-semibold text-gray-900">{editing ? `Edit ${entry.entryType}` : 'New entry'}</h2>
-          {editing && entry.importId && <span className="text-xs text-gray-500">Imported from Excel</span>}
+          <div className="flex items-center gap-3">
+            {editing && entry.importId && <span className="text-xs text-gray-500">Imported from Excel</span>}
+            {onClose && <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100" aria-label="Close"><X className="h-5 w-5" /></button>}
+          </div>
         </div>
         {closed && (
           <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
@@ -385,9 +378,9 @@ function EntryFormBody({ entry }: { entry: LedgerEntry | null }) {
         {errors.form && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{errors.form}</div>}
         <div className="flex flex-wrap items-center gap-2 border-t border-gray-100 pt-4">
           <button type="submit" disabled={saving || closed} className={primaryButton}>{saving ? 'Saving…' : 'Save'}</button>
-          <button type="button" onClick={() => void save('next')} disabled={saving || closed} className={secondaryButton} title="Ctrl+Enter">Save &amp; New</button>
-          <button type="button" onClick={cancel} className={secondaryButton}>Cancel</button>
-          <span className="ml-auto hidden text-xs text-gray-500 sm:inline">Enter: next field · Ctrl+Enter: Save &amp; New</span>
+          {!onClose && <button type="button" onClick={() => void save('next')} disabled={saving || closed} className={secondaryButton} title="Ctrl+Enter">Save &amp; New</button>}
+          <button type="button" onClick={onClose ?? cancel} className={secondaryButton}>Cancel</button>
+          <span className="ml-auto hidden text-xs text-gray-500 sm:inline">{onClose ? 'Enter: next field · Ctrl+Enter: Save · Esc: close' : 'Enter: next field · Ctrl+Enter: Save & New'}</span>
         </div>
       </div>
 
