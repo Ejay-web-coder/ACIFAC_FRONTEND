@@ -3,9 +3,11 @@ import { CalendarPlus, Save, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { errorMessage } from '../../../lib/api';
 import { dateOnlyToday } from '../../../utils/dateTime';
+import { formatPeso } from '../../../utils/money';
 import { FIELD } from '../../../app/components/attendance/shared';
 import {
-  ACTIVITY_CATEGORIES, createActivity, fetchActivity, updateActivity, type Activity, type ActivityDetails, type ActivityInput, type ActivityInvitee, type ActivityStatus,
+  ACTIVITY_CATEGORIES, createActivity, fetchAbsenceFines, fetchActivity, updateActivity,
+  type AbsenceFines, type Activity, type ActivityDetails, type ActivityInput, type ActivityInvitee, type ActivityStatus,
 } from '../../../app/services/attendanceApi';
 import { searchMembers, type MemberSuggestion } from '../../../app/services/authApi';
 
@@ -27,12 +29,32 @@ function validate(form: ActivityInput, today: string, existing: Activity | null,
   return errors;
 }
 
+// What the General Assembly box means for the absence fine of this meeting.
+function assemblyHint(form: ActivityInput, activity: Activity | null, fines: AbsenceFines | null) {
+  const assembly = Boolean(form.generalAssembly);
+  const rate = fines ? (assembly ? fines.assemblyFine : fines.absenceFine) : null;
+  const fineText = (amount: number) => (amount > 0 ? `a ${formatPeso(amount)} fine` : 'no fine');
+  if (activity?.duesCharged) {
+    if (assembly === Boolean(activity.generalAssembly)) return `Members absent without a valid reason were charged ${fineText(activity.absenceFine ?? 0)}.`;
+    return rate === null ? 'Its fines were already charged: the unpaid ones change to the fine for what it is now.'
+      : `Its fines were already charged: saving changes the unpaid ones to ${formatPeso(rate)}${rate > 0 ? '' : ' (removed)'}. Paid or waived fines stay as they are.`;
+  }
+  if (!fines) return 'Absence from a General Assembly has its own fine.';
+  return `Absent without a valid reason: ${fineText(fines.assemblyFine)} at a General Assembly, ${fineText(fines.absenceFine)} at other meetings. Change the amounts under Fines.`;
+}
+
 /** Create Activity, or edit one (activity given). */
 export function ActivityFormModal({ activity, onClose, onSaved }: { activity: Activity | null; onClose: () => void; onSaved: (activity: Activity) => void }) {
   const today = dateOnlyToday();
   const [form, setForm] = useState<ActivityInput>(() => activity
-    ? { title: activity.title, category: activity.category, activityDate: activity.activityDate, startTime: activity.startTime, endTime: activity.endTime, venue: activity.venue, description: activity.description, organizer: activity.organizer, status: activity.status, cancellationReason: activity.cancellationReason ?? '', attendeeScope: activity.attendeeScope ?? 'all' }
+    ? { title: activity.title, category: activity.category, activityDate: activity.activityDate, startTime: activity.startTime, endTime: activity.endTime, venue: activity.venue, description: activity.description, organizer: activity.organizer, status: activity.status, cancellationReason: activity.cancellationReason ?? '', attendeeScope: activity.attendeeScope ?? 'all', generalAssembly: Boolean(activity.generalAssembly) }
     : { ...EMPTY, activityDate: today });
+  // The office's absence fines, shown beside General Assembly for a meeting.
+  const [fines, setFines] = useState<AbsenceFines | null>(null);
+  useEffect(() => {
+    if (form.category !== 'meeting' || fines) return;
+    fetchAbsenceFines().then((response) => setFines(response.data)).catch(() => undefined);
+  }, [form.category, fines]);
   // The members who must attend (selected members only); null while an edited activity's are loading.
   const [invitees, setInvitees] = useState<ActivityInvitee[] | null>(() => {
     if (!activity || activity.attendeeScope !== 'selected') return [];
@@ -67,7 +89,9 @@ export function ActivityFormModal({ activity, onClose, onSaved }: { activity: Ac
       // memberIds is left out while an edited activity's members have not loaded, so they stay as they are.
       const input: ActivityInput = { ...form, memberIds: form.attendeeScope === 'selected' && invitees ? invitees.map((member) => member.id) : undefined };
       const response = activity ? await updateActivity(activity.id, input) : await createActivity(input);
-      toast.success(activity ? 'Activity updated' : 'Activity created', { description: `${response.data.title} · ${response.data.categoryLabel}` });
+      // The server says when the change also changed the meeting's unpaid absence fines.
+      const fineNote = response.message.replace(/^Activity (updated|created)\.\s*/, '');
+      toast.success(activity ? 'Activity updated' : 'Activity created', { description: fineNote || `${response.data.title} · ${response.data.categoryLabel}`, duration: fineNote ? 8000 : undefined });
       onSaved(response.data);
     } catch (error) {
       toast.error(errorMessage(error, 'Unable to save the activity.'));
@@ -100,6 +124,15 @@ export function ActivityFormModal({ activity, onClose, onSaved }: { activity: Ac
           <Field label="Activity date" required error={errors.activityDate} hint={final ? 'Attendance is final, so the date stays.' : undefined}>
             <input type="date" value={form.activityDate} onChange={(event) => set('activityDate', event.target.value)} disabled={final} className={FIELD} />
           </Field>
+          {form.category === 'meeting' && (
+            <label className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3 text-sm sm:col-span-2 ${form.generalAssembly ? 'border-green-600 bg-green-50' : 'border-gray-200 hover:bg-gray-50'}`}>
+              <input type="checkbox" checked={Boolean(form.generalAssembly)} onChange={(event) => set('generalAssembly', event.target.checked)} className="mt-0.5 h-4 w-4 accent-green-600" />
+              <span>
+                <span className="block font-semibold text-gray-900">General Assembly</span>
+                <span className="block text-xs text-gray-600">{assemblyHint(form, activity, fines)}</span>
+              </span>
+            </label>
+          )}
           <Field label="Start time" required error={errors.startTime}>
             <input type="time" value={form.startTime} onChange={(event) => set('startTime', event.target.value)} className={FIELD} />
           </Field>

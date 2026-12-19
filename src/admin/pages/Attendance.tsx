@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  AlertTriangle, CalendarCheck, CalendarClock, CalendarDays, CalendarPlus, ClipboardCheck, ClipboardList, FileBarChart, History, LoaderCircle, MapPin, Pencil, Percent, Search, Users, X,
+  AlertTriangle, CalendarCheck, CalendarClock, CalendarDays, CalendarPlus, ClipboardCheck, ClipboardList, FileBarChart, Gavel, History, LoaderCircle, MapPin, Pencil, Percent, Search, Users, X,
 } from 'lucide-react';
 import { UserRole } from '../../app/App';
 import { EmptyState, Pagination, StatCard } from '../../app/components/common/UiKit';
@@ -14,6 +14,7 @@ import {
 import type { Pagination as PageInfo } from '../../app/services/authApi';
 import { ActivityFormModal } from '../components/attendance/ActivityFormModal';
 import { ActivityModal } from '../components/attendance/ActivityModal';
+import { FinesModal } from '../components/attendance/FinesModal';
 import { AttendanceHistory, MemberParticipationModal, ParticipationReport } from '../components/attendance/AttendanceReports';
 
 type Section = 'activities' | 'history' | 'reports';
@@ -25,6 +26,9 @@ const SECTIONS: Array<{ key: Section; label: string; icon: typeof CalendarCheck 
 type StatusFilter = ActivityStatus | 'needs_finalizing' | '';
 interface Filters { from: string; to: string; category: ActivityCategory | ''; status: StatusFilter; search: string }
 const NO_FILTERS: Filters = { from: '', to: '', category: '', status: '', search: '' };
+
+// The category as the list shows it: a General Assembly is named as one.
+const categoryText = (activity: Activity) => (activity.generalAssembly ? 'General Assembly' : activity.categoryLabel);
 
 // How many came, as the table and the phone cards show it.
 function attendanceSummary(activity: Activity) {
@@ -49,6 +53,7 @@ export function Attendance({ userRole }: { userRole: UserRole }) {
   const [error, setError] = useState('');
   const [tick, setTick] = useState(0);
   const [showCreate, setShowCreate] = useState(false);
+  const [showFines, setShowFines] = useState(false);
   const [openActivity, setOpenActivity] = useState<{ id: number; record: boolean } | null>(null);
   // An activity not held yet is edited straight from the list.
   const [editing, setEditing] = useState<Activity | null>(null);
@@ -126,9 +131,14 @@ export function Attendance({ userRole }: { userRole: UserRole }) {
     <div className="mx-auto max-w-7xl space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-gray-600">Members' attendance at community development, educational and training activities, and meetings</p>
-        <button type="button" onClick={() => setShowCreate(true)} className="inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-green-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-green-700">
-          <CalendarPlus className="h-4 w-4" />Create Activity
-        </button>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => setShowFines(true)} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-green-600 bg-white px-4 text-sm font-semibold text-green-700 shadow-sm hover:bg-green-50 sm:flex-none">
+            <Gavel className="h-4 w-4" />Fines
+          </button>
+          <button type="button" onClick={() => setShowCreate(true)} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-green-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-green-700 sm:flex-none">
+            <CalendarPlus className="h-4 w-4" />Create Activity
+          </button>
+        </div>
       </div>
 
       <div className="no-scrollbar flex w-full gap-1 overflow-x-auto rounded-xl bg-gray-100 p-1 sm:w-fit" role="tablist" aria-label="Attendance views">
@@ -211,7 +221,7 @@ export function Attendance({ userRole }: { userRole: UserRole }) {
               {upcoming.map((activity) => (
                 <li key={activity.id}>
                   <button type="button" onClick={() => open(activity)} className="h-full w-full rounded-xl border border-gray-200 p-3 text-left hover:border-green-300 hover:bg-green-50/40">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-green-700">{activity.categoryLabel}</p>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-green-700">{categoryText(activity)}</p>
                     <p className="font-semibold text-gray-900">{activity.title}</p>
                     <p className="mt-1 flex items-center gap-1.5 text-sm text-gray-600"><CalendarClock className="h-4 w-4 shrink-0" />{formatDate(activity.activityDate, true)} · {timeRange(activity.startTime, activity.endTime)}</p>
                     <p className="flex items-center gap-1.5 text-sm text-gray-600"><MapPin className="h-4 w-4 shrink-0" />{activity.venue}</p>
@@ -244,7 +254,7 @@ export function Attendance({ userRole }: { userRole: UserRole }) {
                     return (
                       <li key={activity.id} className="space-y-2 px-4 py-3">
                         <button type="button" onClick={() => open(activity)} className="block w-full text-left">
-                          <p className="text-xs font-semibold uppercase tracking-wide text-green-700">{activity.categoryLabel}</p>
+                          <p className="text-xs font-semibold uppercase tracking-wide text-green-700">{categoryText(activity)}</p>
                           <p className="font-semibold text-gray-900">{activity.title}</p>
                           <p className="text-sm text-gray-600">{formatDate(activity.activityDate, true)} · {timeRange(activity.startTime, activity.endTime)}</p>
                           <p className="text-sm text-gray-600">{activity.venue}</p>
@@ -271,7 +281,7 @@ export function Attendance({ userRole }: { userRole: UserRole }) {
                         return (
                           <tr key={activity.id} onClick={() => open(activity)} className="cursor-pointer align-top hover:bg-green-50/40">
                             <td className="px-4 py-3"><p className="font-semibold text-gray-900">{activity.title}</p>{activity.organizer && <p className="text-xs text-gray-500">{activity.organizer}</p>}{activity.attendeeScope === 'selected' && <p className="text-xs font-medium text-green-800">For {activity.inviteeCount} selected {activity.inviteeCount === 1 ? 'member' : 'members'}</p>}</td>
-                            <td className="px-4 py-3 text-gray-700">{activity.categoryLabel}</td>
+                            <td className="px-4 py-3 text-gray-700">{categoryText(activity)}</td>
                             <td className="whitespace-nowrap px-4 py-3 text-gray-700">{formatDate(activity.activityDate, true)}<p className="text-xs text-gray-500">{timeRange(activity.startTime, activity.endTime)}</p></td>
                             <td className="px-4 py-3 text-gray-700">{activity.venue}</td>
                             <td className="px-4 py-3"><p className="font-semibold text-gray-900">{count.main}</p>{count.detail && <p className="text-xs text-gray-500">{count.detail}</p>}</td>
@@ -304,6 +314,7 @@ export function Attendance({ userRole }: { userRole: UserRole }) {
         <ActivityFormModal activity={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />
       )}
       {openActivity && <ActivityModal activityId={openActivity.id} mode={openActivity.record ? 'record' : 'details'} onClose={() => setOpenActivity(null)} onChanged={reload} />}
+      {showFines && <FinesModal onClose={() => setShowFines(false)} />}
       {openMember !== null && <MemberParticipationModal memberId={openMember} onClose={() => setOpenMember(null)} />}
     </div>
   );

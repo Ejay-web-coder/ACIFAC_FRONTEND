@@ -1,8 +1,9 @@
 import { apiGet, apiPatch, apiPost } from '../../lib/api';
 
 // Dues under the Membership Policy: PHP 250 share capital and PHP 50 savings
-// per meeting, PHP 250 fine for an absence without a valid reason, PHP 500
-// transfer fee. Amounts come from the server.
+// per meeting, a fine for an absence without a valid reason (PHP 400, PHP 1,000
+// at a General Assembly; the office changes them under Attendance > Fines),
+// PHP 500 transfer fee. Amounts come from the server.
 
 export type DueKind = 'share_capital' | 'savings' | 'absence_fine' | 'transfer_fee';
 export type DueStatus = 'unpaid' | 'paid' | 'waived';

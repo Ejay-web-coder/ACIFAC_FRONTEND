@@ -46,6 +46,12 @@ export interface Activity {
   organizer: string;
   status: ActivityStatus;
   attendeeScope: AttendeeScope;
+  /** A General Assembly (meetings only): absence from it has the General Assembly fine. */
+  generalAssembly: boolean;
+  /** A meeting's absence fine in pesos: the one charged once its dues were added, otherwise the office's fine now. Null for other activities. */
+  absenceFine: number | null;
+  /** The meeting's dues (and fines) were added. */
+  duesCharged: boolean;
   /** How many members were chosen (selected members only). */
   inviteeCount: number;
   finalizedAt: string | null;
@@ -94,6 +100,8 @@ export interface ActivityInput {
   status: ActivityStatus;
   cancellationReason?: string;
   attendeeScope: AttendeeScope;
+  /** A General Assembly (meetings only). */
+  generalAssembly?: boolean;
   /** The members who must attend (selected members only); left out to keep them as they are. */
   memberIds?: number[];
 }
@@ -249,6 +257,23 @@ export const fetchActivity = (id: number) => apiGet<{ success: boolean; data: Ac
 export const createActivity = (input: ActivityInput) => apiPost<{ success: boolean; message: string; data: Activity }>('/api/attendance/activities', input);
 
 export const updateActivity = (id: number, input: ActivityInput) => apiPut<{ success: boolean; message: string; data: Activity }>(`/api/attendance/activities/${id}`, input);
+
+/** The absence fines the office sets, in pesos (0 = no fine). */
+export interface AbsenceFines {
+  /** Missing a meeting without a valid reason. */
+  absenceFine: number;
+  /** Missing a General Assembly without a valid reason. */
+  assemblyFine: number;
+  updatedAt: string | null;
+  updatedBy: string | null;
+  /** The most either fine may be. */
+  max: number;
+}
+
+export const fetchAbsenceFines = () => apiGet<{ success: boolean; data: AbsenceFines }>('/api/attendance/fines');
+
+export const saveAbsenceFines = (fines: { absenceFine: string; assemblyFine: string }) =>
+  apiPut<{ success: boolean; message: string; data: AbsenceFines }>('/api/attendance/fines', fines);
 
 export const cancelActivity = (id: number, reason: string) => apiPatch<{ success: boolean; message: string; data: Activity }>(`/api/attendance/activities/${id}/cancel`, { reason });
 

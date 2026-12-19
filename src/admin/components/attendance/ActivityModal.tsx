@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { errorMessage } from '../../../lib/api';
 import { useLiveRefresh } from '../../../lib/liveUpdates';
 import { formatDate, formatDateTime } from '../../../utils/dateTime';
+import { formatPeso } from '../../../utils/money';
 import { ActivityStatusBadge, AttendanceBadge, FIELD } from '../../../app/components/attendance/shared';
 import {
   ATTENDANCE_LABELS, canScanCheckIn, cancelActivity, fetchActivity, fetchActivityHistory, finalizeAttendance, rateLabel, timeRange,
@@ -106,7 +107,7 @@ export function ActivityModal({ activityId, mode, onClose, onChanged }: {
         : details.final
           ? { tone: 'green', text: `Attendance is final${details.finalizedBy ? ` (finalized by ${details.finalizedBy}` : ''}${details.finalizedAt ? ` on ${formatDateTime(details.finalizedAt)})` : details.finalizedBy ? ')' : ''}. A record can still be corrected: each correction needs a reason and is kept in the change history.` }
           : !recording ? { tone: 'amber', text: `Attendance is not final yet: ${details.recorded} of ${details.members} ${details.members === 1 ? 'member' : 'members'} recorded so far. Use Record in the activity list to mark the others and finalize it.` }
-          : { tone: 'amber', text: `${canScanCheckIn(details) ? 'Scan members\' ID cards at the door with Scan check-in, or mark the members who came in the list' : 'Mark the members who came'}, then Finalize Attendance. Until then nobody is counted absent. Finalizing records the ${details.toMarkAbsent} active ${details.toMarkAbsent === 1 ? 'member' : 'members'} not marked as absent${details.category === 'meeting' ? ', with the absence fine' : ''}. Mark excused members by hand.` };
+          : { tone: 'amber', text: `${canScanCheckIn(details) ? 'Scan members\' ID cards at the door with Scan check-in, or mark the members who came in the list' : 'Mark the members who came'}, then Finalize Attendance. Until then nobody is counted absent. Finalizing records the ${details.toMarkAbsent} active ${details.toMarkAbsent === 1 ? 'member' : 'members'} not marked as absent${details.category === 'meeting' && (details.absenceFine ?? 0) > 0 ? `, with the ${formatPeso(details.absenceFine)} absence fine` : ''}. Mark excused members by hand.` };
   const NOTICE_STYLE: Record<string, string> = {
     red: 'border-red-200 bg-red-50 text-red-800', gray: 'border-gray-200 bg-gray-50 text-gray-700', green: 'border-green-200 bg-green-50 text-green-900', amber: 'border-amber-200 bg-amber-50 text-amber-900',
   };
@@ -122,7 +123,7 @@ export function ActivityModal({ activityId, mode, onClose, onChanged }: {
           <div className="shrink-0 bg-green-700 px-5 py-4 text-white">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-xs font-semibold uppercase tracking-wide text-green-100">{details?.categoryLabel ?? 'Activity'}{recording ? ' · Record Attendance' : ' · Summary'}</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-green-100">{details ? (details.generalAssembly ? 'General Assembly' : details.categoryLabel) : 'Activity'}{recording ? ' · Record Attendance' : ' · Summary'}</p>
                 <h2 id="activity-title" className="text-xl font-bold sm:text-2xl">{details?.title ?? 'Loading…'}</h2>
                 {details && (
                   <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-green-50">
@@ -251,7 +252,7 @@ export function ActivityModal({ activityId, mode, onClose, onChanged }: {
         >
           <ul className="list-disc space-y-1.5 pl-5 text-sm text-gray-700">
             <li><strong>{details.toMarkAbsent}</strong> active {details.toMarkAbsent === 1 ? 'member who is' : 'members who are'} not marked (or scanned) will be recorded <strong>Absent</strong>. Mark excused members first.</li>
-            {details.category === 'meeting' && <li>The meeting dues (share capital and savings) are added under Dues for everyone on the list, and the absence fine for those recorded absent.</li>}
+            {details.category === 'meeting' && <li>The meeting dues (share capital and savings) are added under Dues for everyone on the list{(details.absenceFine ?? 0) > 0 ? <>, and the <strong>{formatPeso(details.absenceFine)}</strong> {details.generalAssembly ? 'General Assembly ' : ''}absence fine for those recorded absent</> : ' (this meeting has no absence fine)'}.</li>}
             {notMarkedLeftOut > 0 && <li>{notMarkedLeftOut} inactive, suspended or terminated {notMarkedLeftOut === 1 ? 'member is' : 'members are'} not marked and will be left out (not counted).</li>}
             <li>The activity becomes <strong>Completed</strong> and counts in attendance rates.</li>
             <li>Records can still be corrected afterwards; each correction needs a reason and is kept in the change history.</li>
