@@ -242,19 +242,21 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
       {canEdit && <VendorSalesReview sales={pendingSales} onReviewed={loadData} />}
 
       {/* Today: what was sold, what it cost and what is left. Each card opens today's sales to check them. */}
-      <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
+      {/* Purchase cost (what the products sold cost the store) and expenses (transport, ice, bags…) are kept apart. */}
+      <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-5">
         {[
           { label: "Today's Sales", value: String(todaySales), detail: todaySales === 1 ? 'sale recorded' : 'sales recorded', icon: ShoppingCart, tone: 'plain' },
           { label: "Today's Total Cash", value: peso(todayRevenue), detail: 'cash received for goods sold', icon: Wallet, tone: 'dark' },
-          { label: "Today's Cost", value: peso(todayCost + todayExpenses), detail: todayExpenses > 0 ? `cost ${peso(todayCost)} · expenses ${peso(todayExpenses)}` : 'cost price of products sold', icon: Receipt, tone: 'plain' },
-          { label: "Today's Net Income", value: peso(todayNetIncome), detail: 'total cash − cost − expenses', icon: TrendingUp, tone: todayNetIncome < 0 ? 'loss' : 'good' },
+          { label: "Today's Purchase Cost", value: peso(todayCost), detail: 'cost price of products sold', icon: Package, tone: 'plain' },
+          { label: "Today's Expenses", value: peso(todayExpenses), detail: 'transport, ice, bags and other expenses', icon: Receipt, tone: 'plain' },
+          { label: "Today's Net Income", value: peso(todayNetIncome), detail: 'total cash − purchase cost − expenses', icon: TrendingUp, tone: todayNetIncome < 0 ? 'loss' : 'good', wide: true },
         ].map((card) => (
           <button
             key={card.label}
             type="button"
             onClick={openTodaysSales}
             aria-label={`${card.label}: ${card.value}. View today's sales`}
-            className={`rounded-2xl border p-3.5 text-left shadow-[var(--shadow-card)] transition-colors hover:border-green-300 focus:outline-none focus:ring-2 focus:ring-green-600 sm:p-4 ${card.tone === 'good' ? 'border-green-200 bg-green-50' : card.tone === 'loss' ? 'border-red-200 bg-red-50' : 'border-gray-200 bg-white'}`}
+            className={`rounded-2xl border p-3.5 text-left shadow-[var(--shadow-card)] transition-colors hover:border-green-300 focus:outline-none focus:ring-2 focus:ring-green-600 sm:p-4 ${card.wide ? 'col-span-2 lg:col-span-1' : ''} ${card.tone === 'good' ? 'border-green-200 bg-green-50' : card.tone === 'loss' ? 'border-red-200 bg-red-50' : 'border-gray-200 bg-white'}`}
           >
             <div className="flex flex-col gap-2 min-[420px]:flex-row min-[420px]:items-center min-[420px]:gap-3">
               <div className={`w-fit rounded-xl p-2.5 ${card.tone === 'dark' ? 'bg-green-700' : card.tone === 'loss' ? 'bg-red-100' : 'bg-green-50 ring-1 ring-green-100'}`}>

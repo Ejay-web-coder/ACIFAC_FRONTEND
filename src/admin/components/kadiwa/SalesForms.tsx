@@ -642,10 +642,11 @@ export function SalesHistory({ period, onPeriodChange, refreshKey, branch = 'all
 
       {error ? <p className="p-6 text-sm text-red-600">{error}</p> : (
         <>
-          <div className="grid grid-cols-2 gap-2 p-4 sm:grid-cols-4 sm:gap-3 sm:px-6">
+          <div className="grid grid-cols-2 gap-2 p-4 sm:grid-cols-3 sm:gap-3 sm:px-6 lg:grid-cols-5">
             <Stat label="Sales" value={totals ? String(totals.sales) : ''} detail={totals ? `on ${totals.days} ${totals.days === 1 ? 'day' : 'days'}` : ''} />
             <Stat label="Total Amount of Goods Sold" value={totals ? peso(totals.gross) : ''} strong />
-            <Stat label="Cost & Expenses" value={totals ? peso(Math.round((totals.costOfGoods + totals.expenses) * 100) / 100) : ''} detail={totals ? `cost ${peso(totals.costOfGoods)} · expenses ${peso(totals.expenses)}` : ''} />
+            <Stat label="Purchase Cost" value={totals ? peso(totals.costOfGoods) : ''} detail="cost price of store items sold" />
+            <Stat label="Expenses" value={totals ? peso(totals.expenses) : ''} detail="transport, ice, bags…" />
             <Stat label="Net Income" value={totals ? peso(totals.net) : ''} />
           </div>
 
