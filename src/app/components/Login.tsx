@@ -158,7 +158,7 @@ export function Login({ onLogin, notice }: LoginProps) {
             ACIFAC Management System
           </h1>
           <p className="text-sm text-gray-600 sm:text-base">
-            Cooperative Administration & Information System
+            Check your loans, savings, dues and machinery bookings in one place.
           </p>
           <div className="mt-4 flex justify-center"><InstallAppButton variant="full" /></div>
         </div>
@@ -216,7 +216,7 @@ export function Login({ onLogin, notice }: LoginProps) {
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-green-600 py-2.5 font-medium text-white transition hover:bg-green-700 sm:py-3 disabled:cursor-not-allowed disabled:opacity-70"
             >
               <LogIn className="h-4 w-4 sm:h-5 sm:w-5" />
-              {isSubmitting ? 'Signing in...' : 'Login'}
+              {isSubmitting ? 'Signing in...' : 'Sign in'}
             </button>
           </form>
 
@@ -225,7 +225,7 @@ export function Login({ onLogin, notice }: LoginProps) {
           </div>
           {resetToken && (
             <form onSubmit={handleResetPassword} className="mt-4 space-y-3 border-t border-gray-100 pt-4">
-              <p className="text-xs text-gray-600">Enter a new password for the reset token returned by the development server.</p>
+              <p className="text-xs text-gray-600">Type your new password twice to finish the reset.</p>
               <input required type="password" placeholder="New password" value={resetForm.newPassword} onChange={(e) => setResetForm({ ...resetForm, newPassword: e.target.value })} className="w-full rounded-xl border border-gray-300 px-3 py-2" />
               <input required type="password" placeholder="Confirm new password" value={resetForm.confirmPassword} onChange={(e) => setResetForm({ ...resetForm, confirmPassword: e.target.value })} className="w-full rounded-xl border border-gray-300 px-3 py-2" />
               <button disabled={isSubmitting} className="w-full rounded-xl bg-green-600 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-60">Reset password</button>
