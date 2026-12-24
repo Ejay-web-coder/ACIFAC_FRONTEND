@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Carrot, Coins, Search, Plus, Receipt, Send, ShoppingBasket, ShoppingCart, Package, Pencil, Store, Trash2, TrendingUp, Users, Wallet } from 'lucide-react';
+import { AlertTriangle, Boxes, Carrot, Coins, Search, Plus, Receipt, Send, ShoppingBasket, ShoppingCart, Package, Pencil, Store, Trash2, TrendingUp, Users, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { UserRole } from '../../app/App';
 import { fetchKadiwaData, restockKadiwaInventory, type KadiwaBranch, type KadiwaBranchFilter, type KadiwaGood, type KadiwaInventoryItem, type KadiwaInventoryKind, type KadiwaSale, type KadiwaSummary } from '../../app/services/authApi';
@@ -114,6 +114,8 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
   const inventoryValue = Math.round(kindInventory.reduce((sum, item) => sum + lineValue(item) * 100, 0)) / 100;
   const capital = summary?.capital ?? 0;
   const capitalBalance = summary?.capitalBalance ?? capital;
+  // What the stock on hand cost (Groceries and Goods together, at cost price); the Store Capital takes it off.
+  const overallCost = summary?.inventoryValue ?? 0;
 
   const canEdit = userRole === 'admin';
   // New sales and products go to the branch shown, or (all branches) to an open branch chosen in the form.
@@ -256,7 +258,7 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
             <button
               type="button"
               onClick={() => setShowForm(true)}
-              disabled={!goods.length || !formBranches.length}
+              disabled={!summary || !formBranches.length}
               className="inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-green-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-green-700 disabled:cursor-wait disabled:opacity-60"
             >
               <Plus className="h-4 w-4" />
@@ -268,20 +270,25 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
 
       {canEdit && <VendorSalesReview sales={pendingSales} onReviewed={loadData} />}
 
-      {/* The store's capital (puhunan): its running balance (puhunan + net sales since it was given);
-          it opens the window to change or return it. */}
+      {/* The store's capital (puhunan): its running balance (puhunan - the stock's cost + net sales since
+          it was given); it opens the window to change or return it. Overall Cost: what the stock on hand cost. */}
       {/* Today: what was sold, what it cost and what is left. Each card opens today's sales to check them. */}
       {/* Purchase cost (what the products sold cost the store) and expenses (transport, ice, bags…) are kept apart. */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
         {[
           {
-            label: 'Store Capital', value: peso(capitalBalance), icon: Coins, tone: capitalBalance < 0 ? 'loss' : 'plain',
+            label: 'Store Capital', value: peso(capitalBalance), icon: Coins, tone: capitalBalance < 0 ? 'loss' : 'plain', wide: true,
             detail: shownBranch
-              ? `${capital > 0 ? `balance of the ${peso(capital)} puhunan` : 'puhunan not entered yet'}${canEdit ? ' · tap to change' : ''}`
-              : `balance of every branch's puhunan (${peso(capital)})`,
+              ? `${capital > 0 ? `${peso(capital)} puhunan − overall cost + net sales` : 'puhunan not entered yet'}${canEdit ? ' · tap to change' : ''}`
+              : `every branch's puhunan (${peso(capital)}) − overall cost + net sales`,
             // One branch shown, administrators: its window; all branches together: nothing to open.
             onClick: canEdit && shownBranch ? () => setShowCapital(true) : undefined,
             hint: canEdit && shownBranch ? 'Change or return the capital' : '',
+          },
+          {
+            label: 'Overall Cost', value: peso(overallCost), icon: Boxes, tone: 'plain',
+            detail: 'groceries and goods in stock, at cost price · taken off the Store Capital',
+            onClick: () => setActiveSection(inventoryKind), hint: 'View the inventory',
           },
           { label: "Today's Sales", value: String(todaySales), detail: todaySales === 1 ? 'sale recorded' : 'sales recorded', icon: ShoppingCart, tone: 'plain', onClick: openTodaysSales, hint: "View today's sales" },
           { label: "Today's Total Cash", value: peso(todayRevenue), detail: 'cash received for goods sold', icon: Wallet, tone: 'dark', onClick: openTodaysSales, hint: "View today's sales" },
@@ -295,7 +302,7 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
             onClick={card.onClick}
             disabled={!card.onClick}
             aria-label={`${card.label}: ${card.value}${card.hint ? `. ${card.hint}` : ''}`}
-            className={`rounded-2xl border p-3.5 text-left shadow-[var(--shadow-card)] transition-colors enabled:hover:border-green-300 disabled:cursor-default focus:outline-none focus:ring-2 focus:ring-green-600 sm:p-4 ${card.tone === 'good' ? 'border-green-200 bg-green-50' : card.tone === 'loss' ? 'border-red-200 bg-red-50' : 'border-gray-200 bg-white'}`}
+            className={`${'wide' in card && card.wide ? 'col-span-2 ' : ''}rounded-2xl border p-3.5 text-left shadow-[var(--shadow-card)] transition-colors enabled:hover:border-green-300 disabled:cursor-default focus:outline-none focus:ring-2 focus:ring-green-600 sm:p-4 ${card.tone === 'good' ? 'border-green-200 bg-green-50' : card.tone === 'loss' ? 'border-red-200 bg-red-50' : 'border-gray-200 bg-white'}`}
           >
             <div className="flex flex-col gap-2 min-[420px]:flex-row min-[420px]:items-center min-[420px]:gap-3">
               <div className={`w-fit rounded-xl p-2.5 ${card.tone === 'dark' ? 'bg-green-700' : card.tone === 'loss' ? 'bg-red-100' : 'bg-green-50 ring-1 ring-green-100'}`}>

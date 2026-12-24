@@ -4,10 +4,10 @@ import { AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, Eye, LoaderCircle
 import { toast } from 'sonner';
 import {
   createKadiwaSale, fetchKadiwaSales,
-  type KadiwaGood, type KadiwaInventoryItem, type KadiwaSale, type KadiwaSaleExpense, type KadiwaSaleGoodInput, type KadiwaSalesLine, type KadiwaSalesReport, type KadiwaBranch, type KadiwaBranchFilter,
+  type KadiwaGood, type KadiwaInventoryItem, type KadiwaSale, type KadiwaSaleExpense, type KadiwaSalesLine, type KadiwaSalesReport, type KadiwaBranch, type KadiwaBranchFilter,
 } from '../../../app/services/authApi';
 import { addDateOnlyDays, dateOnlyToday, formatDate, formatTime } from '../../../utils/dateTime';
-import { CATEGORIES, peso, pricedAtSale, productLabel } from './InventoryForms';
+import { peso, pricedAtSale, productLabel } from './InventoryForms';
 import { StoreItemsPicker, storeLineProblem, storeSelection, type StorePrices, type StoreQuantities } from './StoreItemsPicker';
 import { MemberPurchaseList, MemberPurchasesInput, memberPurchaseProblem, memberPurchaseTyped, pointsFor, type MemberPurchaseRow } from './MemberPurchases';
 import { confirmAction } from '../../../app/components/common/ConfirmDialog';
@@ -18,7 +18,6 @@ import { confirmAction } from '../../../app/components/common/ConfirmDialog';
 // "September 1 to 15" summary.
 export const GOODS_UNITS = ['KILO', 'TRAY', 'BALOT', 'PC', 'PACK', 'BOTTLE', 'SACK'];
 const MONEY = /^\d+(\.\d{1,2})?$/;
-const QUANTITY = /^\d+(\.\d{1,4})?$/;
 const DRAFT_KEY = 'acifac.kadiwa.saleSheet';
 const FIELD = 'min-w-0 rounded-lg border border-gray-300 bg-white py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-600';
 const INPUT = `${FIELD} w-full px-2.5`;
@@ -40,49 +39,27 @@ export const saleGross = (sale: Pick<KadiwaSale, 'groceries' | 'vegetables' | 'm
 
 // ----- New Sale: the daily sales form --------------------------------------------------------------
 
-interface SaleRow { key: number; name: string; unit: string; category: KadiwaInventoryItem['category']; price: string; quantity: string; amount: string; typed: 'quantity' | 'amount' | null; custom: boolean }
-type SaleTab = 'goods' | 'store' | 'members' | 'expenses';
-type GoodsFilter = 'all' | 'entered' | 'empty';
-// Good | Unit | Price | Quantity | Amount | remove
-const GOODS_GRID = 'grid-cols-[minmax(0,1.6fr)_6.5rem_7rem_6rem_7.5rem_2rem]';
-/** "SIBUYAS / BAWANG" -> "Sibuyas / bawang" */
-const sentence = (text: string) => (text ? text.charAt(0).toUpperCase() + text.slice(1).toLowerCase() : text);
+// Everything sold comes from the store's inventory (Groceries and Goods).
+type SaleTab = 'store' | 'members' | 'expenses';
 interface ExpenseRow { key: number; description: string; amount: string }
-interface SaleDraft { saleDate: string; rows: SaleRow[]; store: StoreQuantities; storePrices?: StorePrices; expenses: ExpenseRow[]; members?: MemberPurchaseRow[] }
+// rows: what drafts saved before the goods list was taken off kept; it is no longer read.
+interface SaleDraft { saleDate: string; rows?: unknown[]; store: StoreQuantities; storePrices?: StorePrices; expenses: ExpenseRow[]; members?: MemberPurchaseRow[] }
 
 // Offered when typing what an expense was for; anything else can be typed.
-const EXPENSE_KINDS = ['Transportation', 'Plastic bags', 'Ice', 'Labor', 'Load / communication', 'Stall rental', 'Electricity', 'Water', 'Meals', 'None'];
+const EXPENSE_KINDS = ['Transportation', 'Plastic bags', 'Ice', 'Labor', 'Load / communication', 'Stall rental', 'Electricity', 'Water', 'Meals'];
 const blankExpense = (key: number): ExpenseRow => ({ key, description: '', amount: '' });
 const expenseTyped = (row: ExpenseRow) => Boolean(row.description.trim() || row.amount.trim());
 function expenseProblem(row: ExpenseRow) {
   if (!row.description.trim()) return 'Enter what this expense was for.';
-  if (!MONEY.test(row.amount.trim())) return 'Enter the amount, like 150 or 150.50 (0 if there were none).';
+  if (!MONEY.test(row.amount.trim())) return 'Enter the amount, like 150 or 150.50.';
   return '';
 }
-
-const moneyText = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(2));
-const rowsFromGoods = (goods: KadiwaGood[]): SaleRow[] => goods.map((good, index) => ({
-  key: index + 1, name: good.name, unit: good.unit ?? '', category: good.category, price: good.price === null ? '' : moneyText(good.price), quantity: '', amount: '', typed: null, custom: false,
-}));
 const validMoney = (text: string) => MONEY.test(text.trim());
-// quantity x price, and amount / price (the quantity the 15-day report shows when only the amount is written).
-const times = (quantity: string, price: string) => (QUANTITY.test(quantity.trim()) && validMoney(price) ? (Math.round(Number(quantity) * Number(price) * 100) / 100).toFixed(2) : '');
-const divide = (amount: string, price: string) => (validMoney(amount) && validMoney(price) && Number(price) > 0 ? String(Number((Number(amount) / Number(price)).toFixed(4))) : '');
-const isFilled = (row: SaleRow) => Boolean(row.amount.trim() || row.quantity.trim());
-
-function rowProblem(row: SaleRow) {
-  if (row.custom && !row.name.trim()) return 'Enter the goods sold.';
-  if (row.price.trim() && !validMoney(row.price)) return 'The price must be an amount like 400 or 12.50.';
-  if (row.quantity.trim() && (!QUANTITY.test(row.quantity.trim()) || Number(row.quantity) <= 0)) return 'The quantity must be more than zero (up to 4 decimals).';
-  if (!row.amount.trim()) return 'Enter the price, or type the total amount.';
-  if (!validMoney(row.amount) || Number(row.amount) <= 0) return 'The total amount must be more than zero (up to 2 decimals).';
-  return '';
-}
 
 function readSaleDraft(key = DRAFT_KEY): SaleDraft | null {
   try {
     const saved = JSON.parse(window.localStorage.getItem(key) || 'null') as SaleDraft | null;
-    if (!saved || !Array.isArray(saved.rows) || !saved.rows.length) return null;
+    if (!saved || typeof saved !== 'object') return null;
     // A draft from before expenses were listed has one amount; it becomes the first line.
     const oldAmount = typeof saved.expenses === 'string' ? String(saved.expenses).trim() : '';
     const expenses = Array.isArray(saved.expenses) && saved.expenses.length ? saved.expenses : [{ key: 1, description: '', amount: oldAmount }];
@@ -91,35 +68,36 @@ function readSaleDraft(key = DRAFT_KEY): SaleDraft | null {
       ? Object.fromEntries((saved.store as Array<{ inventoryId?: string; quantity?: string }>).filter((row) => row.inventoryId).map((row) => [row.inventoryId as string, String(row.quantity ?? '')]))
       : saved.store && typeof saved.store === 'object' ? saved.store : {};
     const storePrices: StorePrices = saved.storePrices && typeof saved.storePrices === 'object' ? saved.storePrices : {};
-    return { ...saved, store, storePrices, expenses };
+    const members = Array.isArray(saved.members) ? saved.members : undefined;
+    // Only a draft with something still typed in it is brought back.
+    if (!Object.values(store).some((value) => String(value).trim()) && !expenses.some(expenseTyped) && !members?.some(memberPurchaseTyped)) return null;
+    return { saleDate: typeof saved.saleDate === 'string' ? saved.saleDate : dateOnlyToday(), store, storePrices, expenses, members };
   } catch {
     return null;
   }
 }
 function writeSaleDraft(draft: SaleDraft | null, key = DRAFT_KEY) {
   try {
-    if (draft && (draft.rows.some(isFilled) || Object.values(draft.store).some((value) => value.trim()) || draft.expenses.some(expenseTyped) || draft.members?.some(memberPurchaseTyped))) window.localStorage.setItem(key, JSON.stringify(draft));
+    if (draft && (Object.values(draft.store).some((value) => value.trim()) || draft.expenses.some(expenseTyped) || draft.members?.some(memberPurchaseTyped))) window.localStorage.setItem(key, JSON.stringify(draft));
     else window.localStorage.removeItem(key);
   } catch { /* storage unavailable: the form still works, it is only not kept */ }
 }
 
-// The daily sales form. Type the total amount of each good sold (the quantity
-// is worked out from the price), or the quantity (the amount is worked out).
-// Store items sold from the inventory (how many of each product) are deducted
-// from stock and counted under GROCERIES, with their cost and net income.
-// What is typed is kept in this browser until it is saved.
+// The daily sales form. Everything sold comes from the inventory: how many of
+// each product, deducted from stock, with its cost and net income. Expenses
+// are optional. What is typed is kept in this browser until it is saved.
+// goods: the paper Daily Sales form's goods, for Print blank form only.
 // branches: the open branches the sale can be for (one when the page shows a single branch);
-// only the chosen branch's store items can be sold.
+// only the chosen branch's products can be sold.
 export function NewSaleSheet({ goods, inventory: allInventory, branches, defaultBranchId, onClose, onSaved }: {
   goods: KadiwaGood[]; inventory: KadiwaInventoryItem[]; branches: KadiwaBranch[]; defaultBranchId: number; onClose: () => void; onSaved: (sale: KadiwaSale) => void;
 }) {
   const [branchId, setBranchId] = useState(defaultBranchId);
   const inventory = useMemo(() => allInventory.filter((item) => item.branchId === branchId), [allInventory, branchId]);
   const draft = useMemo(() => readSaleDraft(), []);
-  // Quick search: shows only the goods and store items that match. What is typed in hidden lines is kept.
+  // Quick search: shows only the products that match. What is typed in hidden lines is kept.
   const [search, setSearch] = useState('');
   const [saleDate, setSaleDate] = useState(draft?.saleDate ?? dateOnlyToday());
-  const [rows, setRows] = useState<SaleRow[]>(() => draft?.rows ?? rowsFromGoods(goods));
   const [store, setStore] = useState<StoreQuantities>(draft?.store ?? {});
   // The selling price typed for each good (Goods inventory) sold.
   const [storePrices, setStorePrices] = useState<StorePrices>(draft?.storePrices ?? {});
@@ -132,24 +110,17 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
   const [showProblems, setShowProblems] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const nextKey = useRef(Math.max(0, ...rows.map((row) => row.key)) + 1);
-  const [focusKey, setFocusKey] = useState<number | null>(null);
   const today = dateOnlyToday();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<SaleTab>('goods');
-  const [goodsFilter, setGoodsFilter] = useState<GoodsFilter>('all');
-  // Lines typed in while a filter is on stay in view until the filter changes.
-  const [keepKeys, setKeepKeys] = useState<Set<number>>(() => new Set());
+  const [tab, setTab] = useState<SaleTab>('store');
   const [printing, setPrinting] = useState(false);
 
-  useEffect(() => { writeSaleDraft({ saleDate, rows, store, storePrices, expenses, members }); }, [saleDate, rows, store, storePrices, expenses, members]);
+  useEffect(() => { writeSaleDraft({ saleDate, store, storePrices, expenses, members }); }, [saleDate, store, storePrices, expenses, members]);
 
-  const filled = rows.filter(isFilled);
-  const goodsTotal = filled.reduce((sum, row) => sum + (validMoney(row.amount) ? Number(row.amount) : 0), 0);
   const { selected: storeSelected, revenue: storeTotal, cost: storeCost } = storeSelection(inventory, store, storePrices);
   const changeStore = (update: Parameters<typeof setStore>[0]) => { setError(''); setStore(update); };
   const changeStorePrices = (update: Parameters<typeof setStorePrices>[0]) => { setError(''); setStorePrices(update); };
-  const gross = Math.round((goodsTotal + storeTotal) * 100) / 100;
+  const gross = Math.round(storeTotal * 100) / 100;
   // The expenses typed (blank lines are left out) and their total.
   const expenseLines = expenses.filter(expenseTyped);
   const expensesValue = Math.round(expenseLines.reduce((sum, row) => sum + (validMoney(row.amount) ? Number(row.amount) : 0), 0) * 100) / 100;
@@ -160,48 +131,14 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
   const addMember = () => setMembers((current) => [...current, { key: memberKey.current++, member: null, amount: '' }]);
   const removeMember = (key: number) => setMembers((current) => (current.length === 1 ? [{ key: memberKey.current++, member: null, amount: '' }] : current.filter((row) => row.key !== key)));
   const removeExpense = (key: number) => setExpenses((current) => (current.length === 1 ? [blankExpense(expenseKey.current++)] : current.filter((row) => row.key !== key)));
-
-  const change = (key: number, field: 'name' | 'unit' | 'category' | 'price' | 'quantity' | 'amount', value: string) => {
-    setError('');
-    if (goodsFilter !== 'all' && !keepKeys.has(key)) setKeepKeys((current) => new Set(current).add(key));
-    setRows((current) => current.map((row) => {
-      if (row.key !== key) return row;
-      const next = { ...row, [field]: value } as SaleRow;
-      if (field === 'quantity') {
-        next.typed = value.trim() ? 'quantity' : row.typed === 'quantity' ? null : row.typed;
-        if (value.trim()) next.amount = times(value, row.price) || row.amount;
-        else if (row.typed === 'quantity') next.amount = '';
-      } else if (field === 'amount') {
-        next.typed = value.trim() ? 'amount' : row.typed === 'amount' ? null : row.typed;
-        if (value.trim()) next.quantity = divide(value, row.price);
-        else if (row.typed === 'amount') next.quantity = '';
-      } else if (field === 'price') {
-        if (row.typed === 'quantity') next.amount = times(row.quantity, value) || row.amount;
-        if (row.typed === 'amount') next.quantity = divide(row.amount, value);
-      }
-      return next;
-    }));
-  };
   const query = search.trim().toLowerCase();
-  // A new line for other goods stays in view until it has a name.
-  const shownRows = rows.filter((row) => (row.custom && !row.name.trim())
-    || ((!query || row.name.toLowerCase().includes(query))
-      && (goodsFilter === 'all' || keepKeys.has(row.key) || (goodsFilter === 'entered') === isFilled(row))));
-  const addGood = () => {
-    setSearch('');
-    setTab('goods');
-    const key = nextKey.current++;
-    setRows((current) => [...current, { key, name: '', unit: 'KILO', category: 'Vegetables', price: '', quantity: '', amount: '', typed: null, custom: true }]);
-    setFocusKey(key);
-  };
-  const removeGood = (key: number) => setRows((current) => current.filter((row) => row.key !== key));
+  const typedAnything = storeSelected.length > 0 || expenseLines.length > 0 || memberLines.length > 0;
 
   const close = async () => {
-    if ((filled.length || storeSelected.length || expenseLines.length || memberLines.length) && !(await confirmAction('Close the sales form? What you typed stays in this browser until you save or clear it.', { confirmLabel: 'Close' }))) return;
+    if (typedAnything && !(await confirmAction('Close the sales form? What you typed stays in this browser until you save or clear it.', { confirmLabel: 'Close' }))) return;
     onClose();
   };
   const reset = () => {
-    setRows(rowsFromGoods(goods));
     setStore({});
     setStorePrices({});
     setExpenses([blankExpense(expenseKey.current++)]);
@@ -209,12 +146,10 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
     setShowProblems(false);
     setError('');
     setSearch('');
-    setTab('goods');
-    setGoodsFilter('all');
-    setKeepKeys(new Set());
+    setTab('store');
   };
   const clear = async () => {
-    if ((filled.length || storeSelected.length || expenseLines.length || memberLines.length) && !(await confirmAction('Clear every amount on this form?', { confirmLabel: 'Clear', danger: true }))) return;
+    if (typedAnything && !(await confirmAction('Clear every amount on this form?', { confirmLabel: 'Clear', danger: true }))) return;
     reset();
   };
 
@@ -233,11 +168,10 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
     const boxes = [...document.querySelectorAll<HTMLInputElement>(`[data-field="${target.dataset.field}"]:not(:disabled)`)];
     boxes[boxes.indexOf(target as HTMLInputElement) + 1]?.focus();
   };
-  // Enter in the search box goes to the first result: a good's total amount, or else a store item's quantity.
+  // Enter in the search box goes to the first product's quantity.
   const goToFirstResult = () => {
-    const first = document.querySelector<HTMLInputElement>('[aria-labelledby="new-sale-title"] [data-field="amount"]')
-      ?? document.querySelector<HTMLInputElement>('[aria-labelledby="new-sale-title"] [data-field="store"]:not(:disabled)');
-    first?.focus();
+    setTab('store');
+    window.requestAnimationFrame(() => document.querySelector<HTMLInputElement>('[aria-labelledby="new-sale-title"] [data-field="store"]:not(:disabled)')?.focus());
   };
 
   const submit = async (event: FormEvent) => {
@@ -247,10 +181,7 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
     if (!saleDate || saleDate > today) { setError('Enter the date of the sales (not a future date).'); return; }
     const storeProblem = storeSelected.find(({ item, quantity, price }) => storeLineProblem(item, quantity, price));
     if (storeProblem) { setTab('store'); setError(`${productLabel(storeProblem.item)}: ${storeLineProblem(storeProblem.item, storeProblem.quantity, storeProblem.price)}`); return; }
-    if (!filled.length && !storeSelected.length) { setTab('goods'); setError('Enter the amount of at least one good sold, or the quantity of a store item.'); return; }
-    const bad = filled.find((row) => rowProblem(row));
-    if (bad) { setTab('goods'); setGoodsFilter('all'); setError(`${bad.name.trim() || 'A new good'}: ${rowProblem(bad)}`); return; }
-    if (!expenseLines.length) { setTab('expenses'); setError('Enter the expenses: what each was for and the amount (0 if there were none).'); return; }
+    if (!storeSelected.length) { setTab('store'); setError('Enter the quantity of at least one product sold.'); return; }
     const badExpense = expenseLines.find((row) => expenseProblem(row));
     if (badExpense) { setTab('expenses'); setError(`Expense ${expenses.indexOf(badExpense) + 1}: ${expenseProblem(badExpense)}`); return; }
     const badMember = memberLines.find((row) => memberPurchaseProblem(row, members));
@@ -263,11 +194,7 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
         branchId,
         saleDate,
         expenses: expenseLines.map((row) => ({ description: row.description.trim(), amount: row.amount.trim() })),
-        goods: filled.map((row): KadiwaSaleGoodInput => ({
-          name: row.name.trim(), unit: row.unit, category: row.category, price: row.price.trim(),
-          // The server works out the quantity from the amount when only the amount was typed.
-          quantity: row.typed === 'quantity' ? row.quantity.trim() : '', amount: row.amount.trim(),
-        })),
+        goods: [],
         items: storeSelected.map(({ item, quantity, price }) => ({ inventoryId: item.id, quantity, ...(pricedAtSale(item) ? { price } : {}) })),
         memberPurchases: memberLines.map((row) => ({ memberId: row.member!.id, amount: row.amount.trim() })),
       });
@@ -281,12 +208,11 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
     }
   };
 
-  const groceriesExtra = storeTotal > 0 ? storeTotal : 0;
   const membersSum = Math.round(memberLines.reduce((sum, row) => sum + (validMoney(row.amount) ? Number(row.amount) : 0), 0) * 100) / 100;
   const netIncome = Math.round((gross - expensesValue - storeCost) * 100) / 100;
   const branchName = branches.find((branch) => branch.id === branchId)?.name ?? '';
   const storeMatches = query ? inventory.filter((item) => `${productLabel(item)} ${item.id} ${item.category}`.toLowerCase().includes(query)).length : inventory.length;
-  const goodsOk = filled.length > 0 || storeSelected.length > 0;
+  const productsOk = storeSelected.length > 0;
 
   const printBlank = async () => {
     setPrinting(true);
@@ -301,88 +227,20 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
   };
   // The filled paper form is saved through the OCR Scanner. What is typed here stays in this browser.
   const scanForm = () => { onClose(); navigate('/ocr'); };
-  const noExpenses = () => { setError(''); setExpenses([{ key: expenseKey.current++, description: 'None', amount: '0' }]); };
-  const pickFilter = (filter: GoodsFilter) => { setGoodsFilter(filter); setKeepKeys(new Set()); };
 
-  const tabs: Array<{ id: SaleTab; label: string; note: string; alert?: boolean }> = [
-    { id: 'goods', label: 'Goods sold', note: query ? `${shownRows.length}` : `${filled.length}/${rows.length}` },
+  const tabs: Array<{ id: SaleTab; label: string; note: string }> = [
     { id: 'store', label: 'Store inventory', note: query ? `${storeMatches}` : storeSelected.length ? peso(storeTotal) : '' },
     { id: 'members', label: 'Member purchases', note: memberLines.length ? `${memberLines.length}` : '' },
-    { id: 'expenses', label: 'Expenses', note: expenseLines.length ? peso(expensesValue) : 'Required', alert: !expenseLines.length },
+    { id: 'expenses', label: 'Expenses', note: expenseLines.length ? peso(expensesValue) : 'Optional' },
   ];
-
-  const goodsPanel = (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-2.5">
-        <p className="text-xs text-gray-500">Type the quantity or the amount. The other one is worked out from the price.</p>
-        <div className="inline-flex rounded-lg bg-gray-100 p-0.5 text-xs font-medium" role="group" aria-label="Show goods">
-          {([['all', `All ${rows.length}`], ['entered', `Entered ${filled.length}`], ['empty', `Not yet ${rows.length - filled.length}`]] as const).map(([id, label]) => (
-            <button key={id} type="button" onClick={() => pickFilter(id)} aria-pressed={goodsFilter === id}
-              className={`rounded-md px-2.5 py-1 ${goodsFilter === id ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}>{label}</button>
-          ))}
-        </div>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className={`sticky top-0 z-[1] hidden ${GOODS_GRID} gap-2 border-b border-gray-100 bg-white px-4 py-2 text-xs font-medium text-gray-500 md:grid`}>
-          <span>Good</span><span>Unit</span><span>Price</span><span>Quantity</span><span className="text-right">Amount</span><span />
-        </div>
-        {!shownRows.length && <p className="m-4 rounded-xl border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500">{query ? <>No goods match “{search.trim()}”.</> : goodsFilter === 'entered' ? 'No goods entered yet.' : 'Every good has been entered.'}</p>}
-        <ol className="divide-y divide-gray-100">
-          {shownRows.map((row, index) => {
-            const problem = showProblems && isFilled(row) ? rowProblem(row) : '';
-            const units = row.unit && !GOODS_UNITS.includes(row.unit) ? [row.unit, ...GOODS_UNITS] : GOODS_UNITS;
-            const name = row.name || 'the other goods';
-            return (
-              <li key={row.key} className={`px-4 py-1.5 ${problem ? 'bg-red-50/60' : isFilled(row) ? 'bg-green-50/60' : ''}`}>
-                <div className={`grid grid-cols-4 items-center gap-1.5 md:grid-cols-[minmax(0,1.6fr)_6.5rem_7rem_6rem_7.5rem_2rem] md:gap-2`}>
-                  <div className="col-span-4 flex min-w-0 items-center gap-2 md:col-span-1">
-                    <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${problem ? 'bg-red-500' : isFilled(row) ? 'bg-green-600' : 'bg-gray-300'}`} aria-hidden="true" />
-                    {row.custom ? (
-                      <div className="flex min-w-0 flex-1 gap-1">
-                        <input autoFocus={row.key === focusKey} value={row.name} onChange={(event) => change(row.key, 'name', event.target.value)} maxLength={120} placeholder="Other good, e.g. Patola" aria-label="Name of the other goods" className={`${INPUT} py-1.5`} />
-                        <select value={row.category} onChange={(event) => change(row.key, 'category', event.target.value)} aria-label={`Category of ${name}`} className={`${FIELD} w-24 shrink-0 px-1 py-1.5`}>
-                          {CATEGORIES.map((category) => <option key={category}>{category}</option>)}
-                        </select>
-                      </div>
-                    ) : (
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-gray-900">{sentence(row.name)}</p>
-                        {row.name === 'GROCERIES' && groceriesExtra > 0 && <p className="text-xs text-gray-500">+ {peso(groceriesExtra)} from store inventory</p>}
-                      </div>
-                    )}
-                  </div>
-                  <select value={row.unit} onChange={(event) => change(row.key, 'unit', event.target.value)} aria-label={`Unit of ${name}`} className={`${FIELD} w-full px-1 py-1.5`}>
-                    <option value="">–</option>
-                    {units.map((unit) => <option key={unit} value={unit}>{sentence(unit)}</option>)}
-                  </select>
-                  <span className="relative block min-w-0">
-                    <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-gray-400">₱</span>
-                    <input data-field="price" data-index={index} inputMode="decimal" value={row.price} onChange={(event) => change(row.key, 'price', event.target.value)} placeholder="auto" aria-label={`Price of ${name}`} className={`${INPUT} py-1.5 pl-5`} />
-                  </span>
-                  <input data-field="quantity" data-index={index} inputMode="decimal" value={row.quantity} onChange={(event) => change(row.key, 'quantity', event.target.value)} placeholder="0" aria-label={`Quantity of ${name}`} className={`${INPUT} py-1.5 ${row.typed === 'amount' ? 'text-gray-500' : ''}`} />
-                  <input data-field="amount" data-index={index} inputMode="decimal" value={row.amount} onChange={(event) => change(row.key, 'amount', event.target.value)} placeholder="0.00" aria-label={`Total amount of ${name}`} className={`${INPUT} py-1.5 text-right font-semibold tabular-nums ${row.typed === 'quantity' ? 'text-gray-500' : 'text-gray-900'}`} />
-                  {row.custom
-                    ? <button type="button" onClick={() => removeGood(row.key)} className="hidden justify-self-end rounded-lg p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600 md:block" aria-label={`Remove ${name}`}><Trash2 className="h-4 w-4" /></button>
-                    : <span className="hidden md:block" />}
-                </div>
-                {row.custom && <button type="button" onClick={() => removeGood(row.key)} className="mt-1 text-xs font-medium text-red-600 md:hidden">Remove</button>}
-                {problem && <p className="pt-1 text-xs text-red-600">{problem}</p>}
-              </li>
-            );
-          })}
-        </ol>
-        <button type="button" onClick={addGood} className="m-2 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-semibold text-green-700 hover:bg-green-50"><Plus className="h-4 w-4" />Add another good</button>
-      </div>
-    </div>
-  );
 
   const expensesPanel = (
     <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-      <p className="text-xs text-gray-500">What each expense was for and how much. If there were none, say so below.</p>
+      <p className="text-xs text-gray-500">What each expense was for and how much. Leave it blank if there were none.</p>
       <div className="mt-3 hidden grid-cols-[minmax(0,1fr)_8rem_2.25rem] gap-2 text-xs font-medium text-gray-500 sm:grid"><span>What it was for</span><span>Amount</span><span /></div>
       <ul className="mt-1 space-y-2">
         {expenses.map((row, index) => {
-          const problem = showProblems && (expenseTyped(row) || (!expenseLines.length && index === 0)) ? expenseProblem(row) : '';
+          const problem = showProblems && expenseTyped(row) ? expenseProblem(row) : '';
           return (
             <li key={row.key}>
               <div className="grid grid-cols-[minmax(0,1fr)_6.5rem_2.25rem] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_8rem_2.25rem]">
@@ -399,7 +257,6 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
       </ul>
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" onClick={addExpense} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-gray-700 ring-1 ring-gray-300 hover:bg-gray-50"><Plus className="h-4 w-4" />Add another expense</button>
-        <button type="button" onClick={noExpenses} className="inline-flex items-center rounded-lg px-3 py-1.5 text-sm font-medium text-gray-700 ring-1 ring-gray-300 hover:bg-gray-50">No expenses today</button>
       </div>
       <p className="mt-3 text-right text-sm text-gray-600">Total <span className="font-semibold tabular-nums text-gray-900">{peso(expensesValue)}</span></p>
       <datalist id="kadiwa-expense-kinds">{EXPENSE_KINDS.map((kind) => <option key={kind} value={kind} />)}</datalist>
@@ -453,10 +310,10 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
               <label className="text-xs font-semibold text-gray-700">Date
                 <input type="date" value={saleDate} max={today} onChange={(event) => { setSaleDate(event.target.value); setError(''); }} className={`${INPUT} mt-1 font-normal`} />
               </label>
-              <label className="col-span-2 text-xs font-semibold text-gray-700 md:col-span-1">Find a good
+              <label className="col-span-2 text-xs font-semibold text-gray-700 md:col-span-1">Find a product
                 <span className="relative mt-1 block font-normal">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-                  <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') goToFirstResult(); }} autoComplete="off" placeholder="Pork, tuna, saging…" aria-label="Search goods and store items" className={`${INPUT} pl-9`} />
+                  <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') goToFirstResult(); }} autoComplete="off" placeholder="Pork, tuna, saging…" aria-label="Search the store's products" className={`${INPUT} pl-9`} />
                 </span>
               </label>
               {draft && !query && <p className="col-span-2 text-xs text-amber-700 md:col-span-3">Unsaved entries from before were brought back. Use Clear form to start over.</p>}
@@ -466,17 +323,15 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
               <div className="flex gap-1 overflow-x-auto border-b border-gray-200 px-2 pt-2" role="tablist" aria-label="Parts of the sale">
                 {tabs.map((item) => {
                   const active = tab === item.id;
-                  const flagged = item.alert && showProblems;
                   return (
                     <button key={item.id} type="button" role="tab" aria-selected={active} onClick={() => setTab(item.id)}
                       className={`-mb-px inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-semibold ${active ? 'border-green-700 text-green-800' : 'border-transparent text-gray-500 hover:text-gray-800'}`}>
                       {item.label}
-                      {item.note && <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-medium tabular-nums ${flagged ? 'bg-red-100 text-red-700' : item.alert ? 'bg-amber-100 text-amber-800' : active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'}`}>{item.note}</span>}
+                      {item.note && <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-medium tabular-nums ${active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'}`}>{item.note}</span>}
                     </button>
                   );
                 })}
               </div>
-              {tab === 'goods' && goodsPanel}
               {tab === 'store' && <StoreItemsPicker inventory={inventory} quantities={store} onChange={changeStore} prices={storePrices} onPriceChange={changeStorePrices} showProblems={showProblems} query={query} />}
               {tab === 'members' && <MemberPurchasesInput rows={members} onChange={changeMember} onAdd={addMember} onRemove={removeMember} showProblems={showProblems} salesTotal={gross} />}
               {tab === 'expenses' && expensesPanel}
@@ -486,14 +341,13 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
           {/* Totals: a side panel on wide screens, a short bar on phones. */}
           <aside className="hidden min-h-0 flex-col gap-3 overflow-y-auto rounded-xl border border-gray-200 bg-white p-4 lg:flex">
             <div>
-              <p className="text-xs font-medium text-gray-500">Total amount of goods sold</p>
+              <p className="text-xs font-medium text-gray-500">Total sales</p>
               <p className="text-3xl font-bold tabular-nums text-gray-900">{peso(gross)}</p>
               <p className="text-xs text-gray-500">{branchName}{branchName && saleDate ? ', ' : ''}{saleDate ? formatDate(saleDate) : ''}</p>
             </div>
             <div className="border-t border-gray-100 pt-2">
-              {summaryLine(<>Goods sold <span className="text-gray-400">({filled.length} of {rows.length})</span></>, peso(goodsTotal), 'goods')}
-              {summaryLine('Store inventory', peso(storeTotal), 'store')}
-              {storeCost > 0 && summaryLine('Cost of store items', `−${peso(storeCost)}`, 'store', true)}
+              {summaryLine(<>Store inventory <span className="text-gray-400">({storeSelected.length} {storeSelected.length === 1 ? 'product' : 'products'})</span></>, peso(storeTotal), 'store')}
+              {storeCost > 0 && summaryLine('Cost of products sold', `−${peso(storeCost)}`, 'store', true)}
               {summaryLine(<>Member purchases <span className="text-gray-400">({pointsFor(membersSum).toLocaleString('en-PH', { maximumFractionDigits: 2 })} points)</span></>, peso(membersSum), 'members', true)}
               {summaryLine('Expenses', `−${peso(expensesValue)}`, 'expenses')}
             </div>
@@ -501,16 +355,10 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
               <span className="text-sm font-semibold text-green-900">Net income</span>
               <span className={`text-xl font-bold tabular-nums ${netIncome < 0 ? 'text-red-700' : 'text-green-800'}`}>{peso(netIncome)}</span>
             </div>
-            <ul className="space-y-1.5 text-xs">
-              <li className={`flex gap-1.5 ${goodsOk ? 'text-green-800' : 'text-gray-600'}`}>
-                {goodsOk ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />}
-                {goodsOk ? 'At least one good entered' : 'Enter at least one good sold'}
-              </li>
-              <li className={`flex gap-1.5 ${expenseLines.length ? 'text-green-800' : 'text-gray-600'}`}>
-                {expenseLines.length ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />}
-                {expenseLines.length ? `Expenses entered (${expenseLines.length})` : <span>Expenses still empty. Add them, or tap <button type="button" onClick={noExpenses} className="font-semibold text-green-700 underline">No expenses today</button>.</span>}
-              </li>
-            </ul>
+            <p className={`flex gap-1.5 text-xs ${productsOk ? 'text-green-800' : 'text-gray-600'}`}>
+              {productsOk ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />}
+              {productsOk ? 'At least one product entered' : 'Enter the quantity of at least one product sold'}
+            </p>
             {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{error}</p>}
             <div className="mt-auto space-y-2">{saveButtons}</div>
           </aside>

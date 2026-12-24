@@ -1269,8 +1269,10 @@ export interface KadiwaBranch {
   capital: number;
   /** The day the puhunan was given (YYYY-MM-DD); null without one. */
   capitalSince: string | null;
-  /** The puhunan + the net sales of the branch's sales from that day; 0 without a puhunan. */
+  /** The puhunan - the cost of the stock on hand + the net sales of the branch's sales from that day; 0 without a puhunan. */
   capitalBalance: number;
+  /** The branch's stock on hand at cost price (Groceries and Goods). */
+  inventoryCost: number;
   createdAt: string;
   products: number;
   vendors: number;
@@ -1278,7 +1280,7 @@ export interface KadiwaBranch {
 /** all: every branch together. */
 export type KadiwaBranchFilter = number | 'all';
 
-const mapBranch = (branch: KadiwaBranch): KadiwaBranch => ({ ...branch, capital: toNumber(branch.capital), capitalSince: branch.capitalSince ?? null, capitalBalance: toNumber(branch.capitalBalance) });
+const mapBranch = (branch: KadiwaBranch): KadiwaBranch => ({ ...branch, capital: toNumber(branch.capital), capitalSince: branch.capitalSince ?? null, capitalBalance: toNumber(branch.capitalBalance), inventoryCost: toNumber(branch.inventoryCost) });
 export const fetchKadiwaBranches = () => apiGet<{ branches: KadiwaBranch[] }>('/api/kadiwa/branches').then((data) => ({ ...data, branches: data.branches.map(mapBranch) }));
 export const createKadiwaBranch = (payload: { name: string; address: string }) => apiPost<{ branch: KadiwaBranch }>('/api/kadiwa/branches', payload).then((data) => ({ ...data, branch: mapBranch(data.branch) }));
 export const updateKadiwaBranch = (id: number, payload: { name: string; address: string; status: KadiwaBranch['status'] }) => apiPatch<{ branch: KadiwaBranch }>(`/api/kadiwa/branches/${id}`, payload).then((data) => ({ ...data, branch: mapBranch(data.branch) }));
@@ -1311,7 +1313,7 @@ export interface KadiwaSummary {
   totalNetSales: number; inventoryValue: number; lowStockItems: number;
   /** The capital (puhunan) of the branch shown, or of every branch added up. */
   capital: number;
-  /** Its running balance: the puhunan + the net sales from the day it was given (the branch's, or every branch's added up). */
+  /** Its running balance: the puhunan - the stock at cost + the net sales from the day it was given (the branch's, or every branch's added up). */
   capitalBalance: number;
   /** Products saved before cost prices were required that still have none. */
   missingCostItems: number;

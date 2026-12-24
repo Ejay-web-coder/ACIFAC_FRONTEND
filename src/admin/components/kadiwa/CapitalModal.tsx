@@ -11,7 +11,8 @@ const AMOUNT = /^\d+(\.\d{1,2})?$/;
 
 // The capital (puhunan) of one store branch: cash the cooperative gives the
 // store, taken out of the dashboard's Capital while the store has it. The
-// running balance is the puhunan + the net sales from the day it was given;
+// running balance is the puhunan - the overall cost (the stock on hand at cost
+// price, bought with it) + the net sales from the day it was given;
 // Return capital puts the whole puhunan back into the dashboard's Capital.
 export function CapitalModal({ branch, onClose, onSaved }: { branch: KadiwaBranch; onClose: () => void; onSaved: () => void }) {
   const today = dateOnlyToday();
@@ -24,7 +25,7 @@ export function CapitalModal({ branch, onClose, onSaved }: { branch: KadiwaBranc
   const validDay = /^\d{4}-\d{2}-\d{2}$/.test(givenOn) && givenOn <= today;
   const valid = validAmount && (Number(typed) === 0 || validDay);
   const hasCapital = branch.capital > 0;
-  const netSince = Math.round((branch.capitalBalance - branch.capital) * 100) / 100;
+  const netSince = Math.round((branch.capitalBalance - branch.capital + branch.inventoryCost) * 100) / 100;
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
@@ -78,6 +79,7 @@ export function CapitalModal({ branch, onClose, onSaved }: { branch: KadiwaBranc
             <dl className="space-y-1 rounded-xl bg-gray-50 p-3 text-sm">
               <div className="flex items-baseline justify-between gap-3"><dt className="font-semibold text-gray-900">Balance now</dt><dd className={`text-xl font-bold tabular-nums ${branch.capitalBalance < 0 ? 'text-red-600' : 'text-gray-900'}`}>{peso(branch.capitalBalance)}</dd></div>
               <div className="flex justify-between gap-3 text-gray-600"><dt>Puhunan given {formatDate(branch.capitalSince)}</dt><dd className="tabular-nums">{peso(branch.capital)}</dd></div>
+              <div className="flex justify-between gap-3 text-gray-600"><dt>Overall cost (stock on hand at cost price)</dt><dd className="tabular-nums">−{peso(branch.inventoryCost)}</dd></div>
               <div className="flex justify-between gap-3 text-gray-600"><dt>Net sales since (sales − purchase cost − expenses)</dt><dd className={`tabular-nums ${netSince < 0 ? 'text-red-600' : ''}`}>{netSince < 0 ? '−' : '+'}{peso(Math.abs(netSince))}</dd></div>
             </dl>
           )}
