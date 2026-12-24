@@ -85,8 +85,8 @@ export function AdminDashboard() {
       <div className="grid grid-cols-2 gap-3 lg:gap-5 xl:grid-cols-5">
         <StatCard label="Total Members" value={stats ? stats.totalMembers.toLocaleString('en-PH') : ''} icon={Users} href="/admin/members" detail={<MembersByGender stats={stats} />} tone="dark" loading={loading} />
         <StatCard label="Share Capital" value={formatCurrency(shareCapital)} icon={Coins} detail="Paid-up shares of the members" tone="green" loading={loading} />
-        <StatCard label="Capital" value={formatCurrency(stats?.capital?.total ?? stats?.outstandingLoans)} icon={PhilippinePeso} onClick={() => setView('capital')} detail={<BreakdownHint>Share capital, savings, loans, machinery, Kadiwa Store and others</BreakdownHint>} tone="green" loading={loading} />
-        <StatCard label="Net Income of Operation" value={formatCurrency(stats?.netIncome)} icon={TrendingUp} onClick={() => setView('income')} detail={<BreakdownHint>Kadiwa Store, machinery, loan interest and others</BreakdownHint>} tone="soft" loading={loading} />
+        <StatCard label="Capital" value={formatCurrency(stats?.capital?.total ?? stats?.outstandingLoans)} icon={PhilippinePeso} onClick={() => setView('capital')} detail={<BreakdownHint>Share capital, savings, loans, machinery, Kadiwa Store, trucking and others</BreakdownHint>} tone="green" loading={loading} />
+        <StatCard label="Net Income of Operation" value={formatCurrency(stats?.netIncome)} icon={TrendingUp} onClick={() => setView('income')} detail={<BreakdownHint>Kadiwa Store, machinery, trucking, loan interest and others</BreakdownHint>} tone="soft" loading={loading} />
         <div className="col-span-2 xl:col-span-1">
           <StatCard label="Overall Income" value={formatCurrency(overall ? overall.net : stats ? 0 : null)} icon={BookOpenCheck} onClick={() => setView('overall')}
             detail={<BreakdownHint>{overall && !overall.exists ? `No Cash Ledger year ${overall.year} yet` : `Cash Ledger ${overall?.year ?? ''}: receipts minus disbursements; patronage and dividends come from it`}</BreakdownHint>}

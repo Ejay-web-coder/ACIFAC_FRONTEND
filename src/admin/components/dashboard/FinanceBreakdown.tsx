@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ComponentType, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, CircleDollarSign, Landmark, Pencil, PhilippinePeso, PiggyBank, Plus, Store, Trash2, Tractor, Wallet, X } from 'lucide-react';
+import { ChevronRight, CircleDollarSign, Landmark, Pencil, PhilippinePeso, PiggyBank, Plus, Store, Trash2, Tractor, Truck, Wallet, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { AdminDashboardData } from '../../../app/services/authApi';
 import {
@@ -27,13 +27,15 @@ const CAPITAL_PARTS: Record<string, { text: string; href?: string; module?: stri
   loans: { text: 'Loan payments collected less the loans released: below zero while money lent out is still to be collected.', href: '/admin/loans', module: 'Loans & Payments', icon: PhilippinePeso },
   machinery: { text: 'Rental and service fees collected, harvest bags sold and other machinery income, less machinery expenses.', href: '/admin/machinery', module: 'Machinery Operations', icon: Tractor },
   kadiwa: { text: 'Net sales: sales less the expenses entered with each sale.', href: '/admin/kadiwa', module: 'Kadiwa Store', icon: Store },
+  trucking: { text: "The trucking record's net income: the maintenance and coop shares of every trip (saved records only).", href: '/trucking', module: 'Trucking', icon: Truck },
   kadiwaCapital: { text: 'The capital (puhunan) given to the Kadiwa store branches: out of the cooperative until the store returns it (Store Capital > Return capital).', href: '/admin/kadiwa', module: 'Kadiwa Store', icon: Store },
 };
 
 // Where the net income comes from.
-const INCOME_SOURCES: Array<{ key: 'kadiwa' | 'machinery' | 'loans'; title: string; text: string; href: string; module: string; icon: Icon }> = [
+const INCOME_SOURCES: Array<{ key: 'kadiwa' | 'machinery' | 'trucking' | 'loans'; title: string; text: string; href: string; module: string; icon: Icon }> = [
   { key: 'kadiwa', title: 'Kadiwa Store income', text: 'Net sales: sales less the expenses entered with each sale.', href: '/admin/kadiwa', module: 'Kadiwa Store', icon: Store },
   { key: 'machinery', title: 'Machinery income', text: 'Rental fees of rentals that have started, service fees collected, harvest bags sold and other income, less machinery expenses.', href: '/admin/machinery', module: 'Machinery Operations', icon: Tractor },
+  { key: 'trucking', title: 'Trucking income', text: 'The NET INCOME of the trucking record (maintenance + coop share of each trip), as last saved under Trucking.', href: '/trucking', module: 'Trucking', icon: Truck },
   { key: 'loans', title: 'Loan income', text: 'Interest and late penalties collected from loan payments. Principal repaid is not income.', href: '/admin/loans', module: 'Loans & Payments', icon: PhilippinePeso },
 ];
 
@@ -110,7 +112,7 @@ function TotalBar({ label, amount }: { label: string; amount: number }) {
   );
 }
 
-/** Where the cooperative's money is: share capital, savings, loans, machinery, Kadiwa Store and others. */
+/** Where the cooperative's money is: share capital, savings, loans, machinery, Kadiwa Store, trucking and others. */
 export function CapitalBreakdownModal({ stats, onClose, onRecordOther }: { stats: Stats; onClose: () => void; onRecordOther: () => void }) {
   const parts = stats.capital?.parts ?? [];
   return (
@@ -130,7 +132,7 @@ export function NetIncomeBreakdownModal({ stats, onClose, onRecordOther }: { sta
     <Window id="net-income-title" title="Net Income of Operation" subtitle="All records to date, by source" onClose={onClose}>
       <ul className="divide-y divide-gray-100">
         {INCOME_SOURCES.map((source) => (
-          <PartRow key={source.key} icon={source.icon} title={source.title} amount={stats.netIncomeBreakdown[source.key]} text={source.text} href={source.href} module={source.module} />
+          <PartRow key={source.key} icon={source.icon} title={source.title} amount={stats.netIncomeBreakdown[source.key] ?? 0} text={source.text} href={source.href} module={source.module} />
         ))}
         <OthersRow stats={stats} onRecord={onRecordOther} />
       </ul>
