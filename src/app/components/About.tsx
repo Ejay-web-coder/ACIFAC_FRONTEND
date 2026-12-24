@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Compass, Eye, EyeOff, FileText, FolderOpen, Gem, Scale, LoaderCircle, Network, Pencil, Save, Search, Target, Trash2, Upload, X, type LucideIcon } from 'lucide-react';
+import { Compass, Eye, EyeOff, FileCheck, FileText, FolderOpen, Gem, Scale, LoaderCircle, Network, Pencil, Save, Search, Target, Trash2, Upload, X, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { fetchAbout, saveAbout, type AboutContent } from '../services/aboutApi';
 import {
@@ -13,27 +13,30 @@ import { confirmAction } from './common/ConfirmDialog';
 import { EmptyState } from './common/UiKit';
 import { OrgChartPanel } from './OrgChart';
 import { Policies } from './Policies';
+import { AfsSettings } from '../../admin/components/AfsSettings';
 
 // The About page: the cooperative's Mission & Vision, its organizational
-// chart, its policies, its legal documents and its other papers (Others,
-// searchable by title). Administrators edit them all;
+// chart, its policies, its legal documents, its other papers (Others,
+// searchable by title) and, for administrators only, the AFS (Audited
+// Financial Statement files of each year). Administrators edit them all;
 // members read them (and only the documents the office shows to members).
 
-type AboutTab = 'mission' | 'chart' | 'policy' | 'legal' | 'others';
-const TABS: Array<{ id: AboutTab; label: string; icon: LucideIcon }> = [
+type AboutTab = 'mission' | 'chart' | 'policy' | 'legal' | 'others' | 'afs';
+const TABS: Array<{ id: AboutTab; label: string; icon: LucideIcon; adminOnly?: boolean }> = [
   { id: 'mission', label: 'Mission & Vision', icon: Target },
   { id: 'chart', label: 'Chart', icon: Network },
   { id: 'policy', label: 'Policy', icon: FileText },
   { id: 'legal', label: 'Legal Documents', icon: Scale },
   { id: 'others', label: 'Others', icon: FolderOpen },
+  { id: 'afs', label: 'AFS', icon: FileCheck, adminOnly: true },
 ];
-const isTab = (value: string | null): value is AboutTab => TABS.some((tab) => tab.id === value);
+const isTab = (value: string | null, editable: boolean): value is AboutTab => TABS.some((tab) => tab.id === value && (editable || !tab.adminOnly));
 
 export function About({ editable = false }: { editable?: boolean }) {
-  // ?tab=chart (policy, legal) opens that tab; the old Chart links send people here.
+  // ?tab=chart (policy, legal, others, afs) opens that tab; the old Chart links send people here.
   const [searchParams, setSearchParams] = useSearchParams();
   const requested = searchParams.get('tab');
-  const activeTab: AboutTab = isTab(requested) ? requested : 'mission';
+  const activeTab: AboutTab = isTab(requested, editable) ? requested : 'mission';
   const open = (tab: AboutTab) => setSearchParams(tab === 'mission' ? {} : { tab }, { replace: true });
 
   return (
@@ -41,7 +44,7 @@ export function About({ editable = false }: { editable?: boolean }) {
       <div className="rounded-2xl border border-gray-200 bg-white shadow-[var(--shadow-card)]">
         <div className="border-b border-gray-200">
           <div className="flex overflow-x-auto" role="tablist" aria-label="About ACIFAC">
-            {TABS.map(({ id, label, icon: Icon }) => (
+            {TABS.filter((tab) => editable || !tab.adminOnly).map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
                 type="button"
@@ -64,6 +67,7 @@ export function About({ editable = false }: { editable?: boolean }) {
           {activeTab === 'policy' && <Policies editable={editable} />}
           {activeTab === 'legal' && <DocumentLibrary key="legal" section="legal" editable={editable} />}
           {activeTab === 'others' && <DocumentLibrary key="others" section="others" editable={editable} />}
+          {activeTab === 'afs' && editable && <AfsSettings />}
         </div>
       </div>
     </div>

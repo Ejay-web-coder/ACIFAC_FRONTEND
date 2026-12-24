@@ -1,6 +1,6 @@
 import { apiDelete, apiFetch, apiGet, apiPatch } from '../../lib/api';
 
-// Settings > AFS: the Audited Financial Statement files of each year, for
+// About > AFS: the Audited Financial Statement files of each year, for
 // administrators only (backend src/afs, table audited_financial_statements).
 
 export interface AfsFile {

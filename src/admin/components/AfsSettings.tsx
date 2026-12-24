@@ -8,7 +8,7 @@ import {
   AFS_ACCEPT, AFS_FIRST_YEAR, AFS_MAX_BYTES, afsFilePath, deleteAfsFile, fetchAfsFiles, updateAfsFile, uploadAfsFile, type AfsFile,
 } from '../../app/services/afsApi';
 
-// Settings → AFS: the cooperative's Audited Financial Statement of each year.
+// About → AFS: the cooperative's Audited Financial Statement of each year.
 // Administrators upload its files (a year may have several: the statement, the
 // auditor's report, the notes), open them, change their title or year, and
 // delete them. Members do not see them.
@@ -16,7 +16,7 @@ import {
 const thisYear = () => new Date().getFullYear();
 const yearOptions = () => Array.from({ length: thisYear() - AFS_FIRST_YEAR + 1 }, (_, index) => thisYear() - index);
 const sizeText = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
-const field = 'mt-1 w-full rounded-xl border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-blue-500';
+const field = 'mt-1 w-full rounded-xl border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-green-500';
 
 export function AfsSettings() {
   const [files, setFiles] = useState<AfsFile[] | null>(null);

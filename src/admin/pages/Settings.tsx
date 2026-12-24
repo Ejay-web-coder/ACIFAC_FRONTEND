@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { User, Bell, Shield, Database, Save, Smartphone, BookOpen, FileCheck } from 'lucide-react';
+import { Navigate, useSearchParams } from 'react-router-dom';
+import { User, Bell, Shield, Database, Save, Smartphone, BookOpen } from 'lucide-react';
 import { UserRole } from '../../app/App';
 import { toast } from 'sonner';
 import {
@@ -12,10 +12,9 @@ import { ProfilePhotoEditor } from '../../app/components/common/ProfilePhotoEdit
 import { PhoneNotifications } from '../../app/components/PhoneNotifications';
 import { PaymentChannelsSettings } from '../components/PaymentChannelsSettings';
 import { AnnualBookSettings } from '../components/AnnualBookSettings';
-import { AfsSettings } from '../components/AfsSettings';
 
-type SettingsTab = 'profile' | 'notifications' | 'payments' | 'annual-book' | 'afs' | 'security' | 'system';
-const TABS: SettingsTab[] = ['profile', 'notifications', 'payments', 'annual-book', 'afs', 'security', 'system'];
+type SettingsTab = 'profile' | 'notifications' | 'payments' | 'annual-book' | 'security' | 'system';
+const TABS: SettingsTab[] = ['profile', 'notifications', 'payments', 'annual-book', 'security', 'system'];
 
 interface SettingsProps {
   userRole: UserRole;
@@ -80,6 +79,9 @@ export function Settings({ userRole, mustChangePassword = false }: SettingsProps
     return null;
   }
 
+  // The AFS moved from Settings to About; an old ?tab=afs link goes there.
+  if (searchParams.get('tab') === 'afs') return <Navigate to="/about?tab=afs" replace />;
+
   return (
     <div className="max-w-7xl mx-auto space-y-6">
       {/* Header */}
@@ -137,17 +139,6 @@ export function Settings({ userRole, mustChangePassword = false }: SettingsProps
             >
               <BookOpen className="w-5 h-5" />
               Annual Book
-            </button>
-            <button
-              onClick={() => setActiveTab('afs')}
-              className={`flex items-center gap-2 px-6 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-                activeTab === 'afs'
-                  ? 'border-blue-600 text-blue-600'
-                  : 'border-transparent text-gray-500 hover:text-gray-700'
-              }`}
-            >
-              <FileCheck className="w-5 h-5" />
-              AFS
             </button>
             <button
               onClick={() => setActiveTab('security')}
@@ -321,8 +312,6 @@ export function Settings({ userRole, mustChangePassword = false }: SettingsProps
           {/* Annual Book Tab: the operation year, and every year of operations saved */}
           {activeTab === 'annual-book' && <AnnualBookSettings />}
 
-          {/* AFS Tab: the Audited Financial Statement files of each year */}
-          {activeTab === 'afs' && <AfsSettings />}
 
           {/* Security Tab */}
           {activeTab === 'security' && (
