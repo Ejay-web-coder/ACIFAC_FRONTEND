@@ -13,6 +13,7 @@ import { addDateOnlyDays, dateOnlyToday, formatDate } from '../../utils/dateTime
 const isHarvester = (machine: Machinery | undefined) => Boolean(machine && /harvest/i.test(`${machine.type} ${machine.name}`));
 const HARVESTER_NOTICE_DAYS = 7;
 import { useLiveRefresh } from '../../lib/liveUpdates';
+import { useOperationYear } from '../../lib/operationYear';
 import { ServicesPanel } from '../components/machinery/ServicesPanel';
 import { ExpensesPanel } from '../components/machinery/ExpensesPanel';
 import { BagSalesPanel } from '../components/machinery/BagSalesPanel';
@@ -85,9 +86,13 @@ export function MachineryOperations({ userRole }: MachineryOperationsProps) {
 
   const canEdit = userRole === 'admin';
 
+  // The operation year (Settings > Annual Book): the bookings of the year and those not completed yet;
+  // Services, Bag Sales and Expenses open on it (keyed by it, so they start again when it changes).
+  const year = useOperationYear();
+
   const loadData = useCallback(async () => {
     try {
-      const data = await fetchAdminMachinery({ limit: 200 });
+      const data = await fetchAdminMachinery({ limit: 200, year });
       setRentalRequests(data.requests);
       setOperations(data.operations);
       setMachinery(data.machinery);
@@ -95,7 +100,7 @@ export function MachineryOperations({ userRole }: MachineryOperationsProps) {
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Unable to load machinery operations.');
     }
-  }, []);
+  }, [year]);
 
   useEffect(() => { void loadData(); }, [loadData]);
   useLiveRefresh(['machinery', 'rental_requests', 'machinery_operations'], () => { void loadData(); });
@@ -257,9 +262,9 @@ export function MachineryOperations({ userRole }: MachineryOperationsProps) {
         </nav>
       )}
 
-      {canEdit && tab === 'services' && <ServicesPanel machinery={machinery} rentalRequests={rentalRequests} operations={operations} />}
-      {canEdit && tab === 'bags' && <BagSalesPanel />}
-      {canEdit && tab === 'expenses' && <ExpensesPanel machinery={machinery} />}
+      {canEdit && tab === 'services' && <ServicesPanel key={year} machinery={machinery} rentalRequests={rentalRequests} operations={operations} />}
+      {canEdit && tab === 'bags' && <BagSalesPanel key={year} />}
+      {canEdit && tab === 'expenses' && <ExpensesPanel key={year} machinery={machinery} />}
 
       {tab === 'rentals' && (<>
       {/* Header */}

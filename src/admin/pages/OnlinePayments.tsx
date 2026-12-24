@@ -5,6 +5,7 @@ import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, Smartphone, X, XCircle
 import { EmptyState, ListSkeleton, Pagination, StatusBadge } from '../../app/components/common/UiKit';
 import { ProtectedImage } from '../../app/components/common/ProtectedImage';
 import { useLiveRefresh } from '../../lib/liveUpdates';
+import { useOperationYear } from '../../lib/operationYear';
 import { errorMessage } from '../../lib/api';
 import { formatDate, formatDateTime } from '../../utils/dateTime';
 import { formatPeso } from '../../utils/money';
@@ -53,11 +54,13 @@ export function OnlinePayments() {
   const [channels, setChannels] = useState<PaymentChannel[]>([]);
   const [openId, setOpenId] = useState<number | null>(null);
 
+  // The operation year (Settings > Annual Book): the approved and rejected ones paid in it; waiting ones always show.
+  const year = useOperationYear();
   const load = useCallback(() => {
-    fetchOnlinePayments({ status: view, page, limit: pageSize })
+    fetchOnlinePayments({ status: view, page, limit: pageSize, year })
       .then((response) => { setResult(response); setError(''); })
       .catch((reason) => setError(errorMessage(reason, 'Unable to load the online payments.')));
-  }, [view, page, pageSize]);
+  }, [view, page, pageSize, year]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { fetchPaymentChannels().then((response) => setChannels(response.data)).catch(() => undefined); }, []);
   useLiveRefresh(['payment_submissions', 'payment_channels'], load);

@@ -322,7 +322,8 @@ export interface SavingsRecord {
 /** totalAmount is the savings balance (deposits minus withdrawals); today and thisMonth are deposits. */
 export interface SavingsSummary { totalAmount: number; totalRecords: number; members: number; today: number; thisMonth: number; withdrawals?: number }
 
-export function fetchSavingsRecords(params: { page?: number; limit?: number; search?: string; memberId?: number; date?: string } = {}) {
+// year (the operation year): the transactions listed are the year's; the summary is the balance (all years).
+export function fetchSavingsRecords(params: { page?: number; limit?: number; search?: string; memberId?: number; date?: string; year?: number } = {}) {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) if (value !== undefined && value !== '' && value !== null) search.set(key, String(value));
   return apiGet<ApiResponse<SavingsRecord[]> & { summary: SavingsSummary; pagination: Pagination }>(`/api/members/savings${search.toString() ? `?${search}` : ''}`);

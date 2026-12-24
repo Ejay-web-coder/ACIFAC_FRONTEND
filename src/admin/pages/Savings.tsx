@@ -9,6 +9,7 @@ import {
   type MemberSavingsEntry, type MemberSavingsSummary, type SavingsMember,
 } from '../services/membersApi';
 import { useLiveRefresh } from '../../lib/liveUpdates';
+import { useOperationYear } from '../../lib/operationYear';
 import { DividendBreakdown, percent, periodText, useMemberDividend, YearSelect } from '../components/MemberDividend';
 import { PatronageBreakdown } from '../components/MemberPatronageRefund';
 import { dateOnlyToday, formatDate } from '../../utils/dateTime';
@@ -50,10 +51,13 @@ export function Savings({ userRole, view }: { userRole: UserRole; view: SavingsV
   const [serverTotals, setServerTotals] = useState<{ total: number; today: number; month: number; members: number } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
+  // The operation year (Settings > Annual Book): the transactions listed are its own; balances carry over.
+  const year = useOperationYear();
+
   const loadSavings = useCallback(async () => {
     try {
       const [savingsResponse, membersResponse] = await Promise.all([
-        fetchSavingsRecords({ limit: 100 }),
+        fetchSavingsRecords({ limit: 100, year }),
         fetchMembers('', 100),
       ]);
 
@@ -74,7 +78,7 @@ export function Savings({ userRole, view }: { userRole: UserRole; view: SavingsV
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Unable to load savings records.');
     }
-  }, []);
+  }, [year]);
 
   useEffect(() => { void loadSavings(); }, [loadSavings]);
   useLiveRefresh(['savings_transactions', 'members'], () => { void loadSavings(); setRefreshKey((key) => key + 1); });

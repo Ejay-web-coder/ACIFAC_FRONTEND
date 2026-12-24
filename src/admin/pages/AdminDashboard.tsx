@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type ComponentType, type ReactNode } 
 import { fetchAdminDashboard, type AdminDashboardData } from '../../app/services/authApi';
 import { formatDateTime } from '../../utils/dateTime';
 import { useLiveRefresh } from '../../lib/liveUpdates';
+import { useOperationYear } from '../../lib/operationYear';
 import { MemberAccountsCard, ShareCapitalChart, ShareCapitalMembersModal, type ShareCapitalLevel } from '../components/dashboard/MemberCards';
 import { CapitalBreakdownModal, NetIncomeBreakdownModal, OtherIncomeModal, OverallIncomeModal } from '../components/dashboard/FinanceBreakdown';
 
@@ -51,12 +52,16 @@ export function AdminDashboard() {
   const [openBand, setOpenBand] = useState<ShareCapitalLevel['key'] | null>(null);
   const [loadError, setLoadError] = useState('');
 
+  // The operation year (Settings > Annual Book): the Net Income of Operation and the Overall Income
+  // count it only, so they start at zero each January 1; the other cards are balances and carry over.
+  const year = useOperationYear();
+
   // One request returns every figure on this page.
   const loadDashboard = useCallback(() => {
-    fetchAdminDashboard()
+    fetchAdminDashboard(year)
       .then((next) => { setData(next); setLoadError(''); })
       .catch((error: Error) => setLoadError(error.message));
-  }, []);
+  }, [year]);
 
   useEffect(() => { loadDashboard(); }, [loadDashboard]);
   useLiveRefresh([
@@ -86,7 +91,7 @@ export function AdminDashboard() {
         <StatCard label="Total Members" value={stats ? stats.totalMembers.toLocaleString('en-PH') : ''} icon={Users} href="/admin/members" detail={<MembersByGender stats={stats} />} tone="dark" loading={loading} />
         <StatCard label="Share Capital" value={formatCurrency(shareCapital)} icon={Coins} detail="Paid-up shares of the members" tone="green" loading={loading} />
         <StatCard label="Capital" value={formatCurrency(stats?.capital?.total ?? stats?.outstandingLoans)} icon={PhilippinePeso} onClick={() => setView('capital')} detail={<BreakdownHint>Share capital, savings, loans, machinery, Kadiwa Store, trucking and others</BreakdownHint>} tone="green" loading={loading} />
-        <StatCard label="Net Income of Operation" value={formatCurrency(stats?.netIncome)} icon={TrendingUp} onClick={() => setView('income')} detail={<BreakdownHint>Kadiwa Store, machinery, trucking, loan interest and others</BreakdownHint>} tone="soft" loading={loading} />
+        <StatCard label="Net Income of Operation" value={formatCurrency(stats?.netIncome)} icon={TrendingUp} onClick={() => setView('income')} detail={<BreakdownHint>{year}: Kadiwa Store, machinery, trucking, loan interest and others</BreakdownHint>} tone="soft" loading={loading} />
         <div className="col-span-2 xl:col-span-1">
           <StatCard label="Overall Income" value={formatCurrency(overall ? overall.net : stats ? 0 : null)} icon={BookOpenCheck} onClick={() => setView('overall')}
             detail={<BreakdownHint>{overall && !overall.exists ? `No Cash Ledger year ${overall.year} yet` : `Cash Ledger ${overall?.year ?? ''}: receipts minus disbursements; patronage and dividends come from it`}</BreakdownHint>}

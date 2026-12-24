@@ -349,7 +349,8 @@ export function mapLoanRequest(request: Record<string, unknown>): AdminLoanReque
   };
 }
 
-export async function fetchAdminLoans(params: { page?: number; limit?: number; search?: string; status?: string } = {}) {
+// year (the operation year): the loans released in it and every loan not paid yet; the summary's releases and collections are the year's.
+export async function fetchAdminLoans(params: { page?: number; limit?: number; search?: string; status?: string; year?: number } = {}) {
   const data = await apiGet<{ loans: Record<string, unknown>[]; pagination: Pagination; summary: Record<string, unknown> }>(`/api/admin/loans${query(params)}`);
   const summary = Object.fromEntries(Object.entries(data.summary).map(([key, value]) => [key, toNumber(value)])) as unknown as LoanSummary;
   return { loans: data.loans.map(mapLoan), pagination: data.pagination, summary };
@@ -419,7 +420,8 @@ export async function fetchMyLoanHistory() {
   return mapLoanHistory(await apiGet('/api/members/me/loan-history'));
 }
 
-export async function fetchAdminPayments(params: { page?: number; limit?: number; search?: string } = {}) {
+// year (the operation year): the payments made in it.
+export async function fetchAdminPayments(params: { page?: number; limit?: number; search?: string; year?: number } = {}) {
   const data = await apiGet<{ payments: Record<string, unknown>[]; pagination: Pagination }>(`/api/admin/loan-payments${query(params)}`);
   return { payments: data.payments.map(mapPayment), pagination: data.pagination };
 }
@@ -889,13 +891,17 @@ export interface AdminDashboardData {
     pendingOnlinePayments: number;
     scheduledOperations: number;
     lowStockItems: number;
-    /** All time: Kadiwa net sales + machinery income less expenses + the trucking record's net income + loan interest and penalties collected + others. */
+    /** The operation year the yearly figures are for (Settings > Annual Book). */
+    year?: number;
+    /** The operation year's Kadiwa net sales + machinery income less expenses + the trucking record's net income + loan interest and penalties collected + others. */
     netIncome: number;
     netIncomeBreakdown: { kadiwa: number; machinery: number; trucking?: number; loans: number; others?: number };
-    /** Overall income: this year's Cash Ledger receipts minus disbursements (exists false when the ledger has no such year). */
+    /** Overall income: the operation year's Cash Ledger receipts minus disbursements (exists false when the ledger has no such year). */
     overallIncome?: { year: number; exists: boolean; receipts: number; disbursements: number; net: number };
     /** Others (in the net income and the capital) by source: membership fees, absence fines and transfer fees collected, other income recorded. */
     othersBreakdown?: { membershipFees: number; duesFines: number; recorded: number };
+    /** The same, all time, for the Capital's Others. */
+    capitalOthersBreakdown?: { membershipFees: number; duesFines: number; recorded: number };
     /** Reserve 10%, Education & Training 10%, Community Development 3%, Optional 7% of the net income. */
     statutoryFunds: Array<{ key: string; label: string; percent: number; amount: number }>;
     /** Where the cooperative's money is: share capital, savings, loans to collect, machinery and Kadiwa Store cash, and their total. */
@@ -908,7 +914,8 @@ export interface AdminDashboardData {
   recentActivities: Array<{ id: string; type: string; action: string; at: string }>;
 }
 
-export const fetchAdminDashboard = () => apiGet<AdminDashboardData>('/api/admin/dashboard');
+// year: the operation year (Settings > Annual Book); the server's current year when left out.
+export const fetchAdminDashboard = (year?: number) => apiGet<AdminDashboardData>(`/api/admin/dashboard${year ? `?year=${year}` : ''}`);
 
 export interface AnalyticsData {
   period: { from: string; to: string };
@@ -1112,7 +1119,8 @@ export interface MachineryOperation {
   operatorName: string | null;
 }
 
-export async function fetchAdminMachinery(params: { page?: number; limit?: number } = {}) {
+// year (the operation year): the bookings that start in it and those not completed yet; the total operations and revenue are the year's.
+export async function fetchAdminMachinery(params: { page?: number; limit?: number; year?: number } = {}) {
   const data = await apiGet<{ machinery: Record<string, unknown>[]; requests: RentalRequest[]; operations: MachineryOperation[]; operationsPagination: Pagination; summary: Record<string, unknown> }>(`/api/machinery${query(params)}`);
   return {
     machinery: data.machinery.map((row) => ({ ...(row as unknown as Machinery), dailyFee: toNumber(row.dailyFee), purchaseCost: row.purchaseCost === null || row.purchaseCost === undefined ? null : toNumber(row.purchaseCost) })),
@@ -1345,7 +1353,8 @@ const mapSale = (sale: Record<string, unknown>): KadiwaSale => ({
 const toNumberOrNull = (value: unknown) => (value === null || value === undefined || value === '' ? null : toNumber(value));
 const mapInventory = (item: Record<string, unknown>): KadiwaInventoryItem => ({ ...(item as unknown as KadiwaInventoryItem), kind: item.kind === 'goods' ? 'goods' : 'groceries', sizeValue: toNumberOrNull(item.sizeValue), stock: toNumber(item.stock), price: toNumber(item.price), costPrice: toNumberOrNull(item.costPrice), reorderLevel: toNumber(item.reorderLevel) });
 
-export async function fetchKadiwaData(params: { page?: number; limit?: number; branch?: KadiwaBranchFilter } = {}) {
+// year (the operation year): the sales listed and the total net sales are the year's; stock and capital carry over.
+export async function fetchKadiwaData(params: { page?: number; limit?: number; branch?: KadiwaBranchFilter; year?: number } = {}) {
   const data = await apiGet<{ inventory: Record<string, unknown>[]; sales: Record<string, unknown>[]; pagination: Pagination; summary: Record<string, unknown>; goods?: Record<string, unknown>[]; pendingSales?: Record<string, unknown>[]; branches?: KadiwaBranch[] }>(`/api/kadiwa${query(params)}`);
   return {
     branches: (data.branches || []).map(mapBranch),
@@ -1361,8 +1370,9 @@ export async function fetchKadiwaData(params: { page?: number; limit?: number; b
 // Sales dated from..to (YYYY-MM-DD, inclusive), newest first, with the report
 // of every good sold in the period; `overall`: every sale, from the first one
 // to today (from and to say which days that was).
-export async function fetchKadiwaSales(from: string, to: string, overall = false, branch: KadiwaBranchFilter = 'all') {
-  const data = await apiGet<{ from: string; to: string; sales: Record<string, unknown>[]; report: { lines: Record<string, unknown>[]; totals: Record<string, unknown> } }>(`/api/kadiwa/sales${query({ ...(overall ? { overall: 'true' } : { from, to }), branch })}`);
+// year: with overall, the operation year only (its first sale to December 31 or today).
+export async function fetchKadiwaSales(from: string, to: string, overall = false, branch: KadiwaBranchFilter = 'all', year?: number) {
+  const data = await apiGet<{ from: string; to: string; sales: Record<string, unknown>[]; report: { lines: Record<string, unknown>[]; totals: Record<string, unknown> } }>(`/api/kadiwa/sales${query({ ...(overall ? { overall: 'true', year } : { from, to }), branch })}`);
   const totals = data.report.totals;
   return {
     from: data.from,

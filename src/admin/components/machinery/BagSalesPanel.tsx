@@ -7,6 +7,7 @@ import { CROPS, CROP_GOODS, CROP_LABELS, createBagSale, deleteBagSale, fetchBagS
 import { errorMessage } from '../../../lib/api';
 import { useLiveRefresh } from '../../../lib/liveUpdates';
 import { dateOnlyToday, formatDate } from '../../../utils/dateTime';
+import { getOperationYear } from '../../../lib/operationYear';
 import { confirmAction } from '../../../app/components/common/ConfirmDialog';
 import { Modal, bags, inputClass, labelClass, peso, primaryButton, secondaryButton, yearOptions } from './shared';
 
@@ -102,7 +103,7 @@ function BagSaleModal({ sale, crop, stock, onClose, onSaved }: {
 
 export function BagSalesPanel() {
   const currentYear = Number(dateOnlyToday().slice(0, 4));
-  const [filters, setFilters] = useState({ year: String(currentYear), search: '', crop: 'rice' as Crop });
+  const [filters, setFilters] = useState({ year: String(getOperationYear()), search: '', crop: 'rice' as Crop });
   const [data, setData] = useState<Data | null>(null);
   const [editing, setEditing] = useState<BagSale | null | undefined>(undefined);
 

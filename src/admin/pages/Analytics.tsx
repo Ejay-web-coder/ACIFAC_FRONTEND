@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useLiveRefresh } from '../../lib/liveUpdates';
+import { getOperationYear, isPastYear } from '../../lib/operationYear';
 import { BarChart, Bar, ComposedChart, Line, LineChart, XAxis, YAxis, CartesianGrid, Tooltip, LabelList, ReferenceLine, Rectangle, ResponsiveContainer, type BarShapeProps, type LabelProps } from 'recharts';
 import { HandCoins, Store, Tractor, TrendingUp } from 'lucide-react';
 import { UserRole } from '../../app/App';
@@ -59,9 +60,10 @@ export function Analytics({ userRole: _userRole }: AnalyticsProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const tab: TabId = TABS.some((entry) => entry.id === searchParams.get('tab')) ? searchParams.get('tab') as TabId : 'overview';
   const selectTab = (id: TabId) => setSearchParams(id === 'overview' ? {} : { tab: id }, { replace: true });
-  const [dateRange, setDateRange] = useState<'month' | 'quarter' | 'year'>('month');
+  // An earlier operation year picked under Settings > Annual Book opens on that whole year.
+  const [dateRange, setDateRange] = useState<'month' | 'quarter' | 'year'>(() => (isPastYear(getOperationYear()) ? 'year' : 'month'));
   const [selectedMonth, setSelectedMonth] = useState(today.getMonth());
-  const [selectedYear, setSelectedYear] = useState(today.getFullYear());
+  const [selectedYear, setSelectedYear] = useState(() => getOperationYear());
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   // Re-runs the analytics query only when underlying records change (no polling).

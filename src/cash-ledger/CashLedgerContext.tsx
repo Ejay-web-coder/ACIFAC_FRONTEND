@@ -4,6 +4,7 @@
 // the new figures at once.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { errorMessage } from '../lib/api';
+import { currentYear, getOperationYear, isPastYear } from '../lib/operationYear';
 import { fetchBook, fetchCategories, fetchParticulars, fetchYears, type LedgerCategory, type LedgerEntry, type LedgerYear } from './api';
 import { buildRows, type LedgerRow } from './calc';
 import { centsOf } from './money';
@@ -63,15 +64,18 @@ export function CashLedgerProvider({ children }: { children: ReactNode }) {
     return list;
   }, []);
 
-  // First load: the years and categories; the year shown is the one used last, else this year, else the newest.
+  // First load: the years and categories; the year shown is the earlier operation year picked under
+  // Settings > Annual Book, else the one used last, else this year, else the newest.
   useEffect(() => {
     let active = true;
     Promise.all([loadYears(), refreshCategories(), fetchParticulars().then((rows) => rows.map((row) => row.name))])
       .then(([list, , names]) => {
         if (!active) return;
         setParticulars(names);
-        const thisYear = new Date().getFullYear();
-        setYearId((current) => (current && list.some((item) => item.id === current) ? current
+        const thisYear = currentYear();
+        const operationYear = getOperationYear();
+        const looked = isPastYear(operationYear) ? list.find((item) => item.year === operationYear)?.id : undefined;
+        setYearId((current) => looked ?? (current && list.some((item) => item.id === current) ? current
           : list.find((item) => item.year === thisYear)?.id ?? list[0]?.id ?? null));
         if (!list.length) setLoading(false);
       })

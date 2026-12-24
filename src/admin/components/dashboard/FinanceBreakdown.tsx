@@ -86,9 +86,10 @@ function PartRow({ icon: PartIcon, title, amount, text, href, module, children }
 }
 
 /** Others: membership fees, absence fines and transfer fees, and other income the office records. */
-function OthersRow({ stats, onRecord }: { stats: Stats; onRecord: () => void }) {
-  const others = stats.othersBreakdown ?? { membershipFees: 0, duesFines: 0, recorded: 0 };
-  const total = stats.netIncomeBreakdown.others ?? others.membershipFees + others.duesFines + others.recorded;
+// In the Net Income of Operation the operation year's others; in the Capital (all time) `capital` gives them.
+function OthersRow({ stats, onRecord, capital }: { stats: Stats; onRecord: () => void; capital?: { total: number } }) {
+  const others = (capital ? stats.capitalOthersBreakdown : stats.othersBreakdown) ?? { membershipFees: 0, duesFines: 0, recorded: 0 };
+  const total = capital ? capital.total : stats.netIncomeBreakdown.others ?? others.membershipFees + others.duesFines + others.recorded;
   return (
     <PartRow icon={Wallet} title="Others" amount={total} text="Other money that came into the cooperative:">
       <dl className="mt-1.5 space-y-0.5 rounded-lg bg-gray-50 p-2 text-xs text-gray-700">
@@ -119,7 +120,7 @@ export function CapitalBreakdownModal({ stats, onClose, onRecordOther }: { stats
     <Window id="capital-title" title="Capital" subtitle="The cash the cooperative holds, all records to date" onClose={onClose} footer={<TotalBar label="Total Capital" amount={stats.capital?.total ?? 0} />}>
       <ul className="divide-y divide-gray-100">
         {parts.map((part) => part.key === 'others'
-          ? <OthersRow key={part.key} stats={stats} onRecord={onRecordOther} />
+          ? <OthersRow key={part.key} stats={stats} onRecord={onRecordOther} capital={{ total: part.amount }} />
           : <PartRow key={part.key} icon={CAPITAL_PARTS[part.key]?.icon ?? CircleDollarSign} title={part.label} amount={part.amount} text={CAPITAL_PARTS[part.key]?.text ?? ''} href={CAPITAL_PARTS[part.key]?.href} module={CAPITAL_PARTS[part.key]?.module} />)}
       </ul>
     </Window>
@@ -129,14 +130,14 @@ export function CapitalBreakdownModal({ stats, onClose, onRecordOther }: { stats
 /** Where the net income of operation comes from: the cooperative's modules. */
 export function NetIncomeBreakdownModal({ stats, onClose, onRecordOther }: { stats: Stats; onClose: () => void; onRecordOther: () => void }) {
   return (
-    <Window id="net-income-title" title="Net Income of Operation" subtitle="All records to date, by source" onClose={onClose}>
+    <Window id="net-income-title" title="Net Income of Operation" subtitle={stats.year ? `The ${stats.year} records, by source (it starts again at zero each January 1)` : 'By source'} onClose={onClose}>
       <ul className="divide-y divide-gray-100">
         {INCOME_SOURCES.map((source) => (
           <PartRow key={source.key} icon={source.icon} title={source.title} amount={stats.netIncomeBreakdown[source.key] ?? 0} text={source.text} href={source.href} module={source.module} />
         ))}
         <OthersRow stats={stats} onRecord={onRecordOther} />
       </ul>
-      <TotalBar label="Total Net Income of Operation" amount={stats.netIncome} />
+      <TotalBar label={`Total Net Income of Operation${stats.year ? ` ${stats.year}` : ''}`} amount={stats.netIncome} />
       <p className="px-5 pb-4 pt-3 text-xs text-gray-500">The statutory funds, dividends and patronage refunds are taken from the Overall Income (Cash Ledger), not from this figure.</p>
     </Window>
   );

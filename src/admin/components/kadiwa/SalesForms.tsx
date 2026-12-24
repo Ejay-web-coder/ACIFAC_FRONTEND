@@ -11,6 +11,7 @@ import { peso, pricedAtSale, productLabel } from './InventoryForms';
 import { StoreItemsPicker, storeLineProblem, storeSelection, type StorePrices, type StoreQuantities } from './StoreItemsPicker';
 import { MemberPurchaseList, MemberPurchasesInput, memberPurchaseProblem, memberPurchaseTyped, pointsFor, type MemberPurchaseRow } from './MemberPurchases';
 import { confirmAction } from '../../../app/components/common/ConfirmDialog';
+import { useOperationYear } from '../../../lib/operationYear';
 
 // Kadiwa sales follow the Kadiwa ng Pangulo daily sales form: the seller, the
 // date, and each good sold with its unit, price, quantity and total amount.
@@ -433,16 +434,18 @@ export function SalesHistory({ period, onPeriodChange, refreshKey, branch = 'all
   // Overall: the days the server found, from the first sale to today.
   const [overallRange, setOverallRange] = useState<{ from: string; to: string } | null>(null);
   const overall = period.mode === 'all';
+  // Overall is the operation year's (Settings > Annual Book): its first sale to December 31 or today.
+  const year = useOperationYear();
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    fetchKadiwaSales(range.from, range.to, overall, branch)
+    fetchKadiwaSales(range.from, range.to, overall, branch, year)
       .then((data) => { if (!cancelled) { setSales(data.sales); setReport(data.report); setOverallRange(overall ? { from: data.from, to: data.to } : null); setError(''); } })
       .catch((loadError: Error) => { if (!cancelled) setError(loadError.message || 'Unable to load the sales.'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [range.from, range.to, overall, refreshKey, branch]);
+  }, [range.from, range.to, overall, refreshKey, branch, year]);
 
   const query = search.trim().toLowerCase();
   const shownSales = query ? sales.filter((sale) => `${sale.id} ${sale.seller}`.toLowerCase().includes(query)) : sales;

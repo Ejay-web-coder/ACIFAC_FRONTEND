@@ -129,8 +129,9 @@ export async function submitOnlinePayment(input: {
   return apiPost<{ data: PaymentSubmission; message: string }>('/api/payment-submissions', form);
 }
 
-export function fetchOnlinePayments({ status = 'pending', page = 1, limit = 20 }: { status?: SubmissionStatus | 'all'; page?: number; limit?: number } = {}) {
-  const params = new URLSearchParams({ status, page: String(page), limit: String(limit) });
+// year (the operation year): the approved and rejected ones paid in it; the waiting ones are always listed.
+export function fetchOnlinePayments({ status = 'pending', page = 1, limit = 20, year }: { status?: SubmissionStatus | 'all'; page?: number; limit?: number; year?: number } = {}) {
+  const params = new URLSearchParams({ status, page: String(page), limit: String(limit), ...(year ? { year: String(year) } : {}) });
   return apiGet<{ data: PaymentSubmission[]; counts: Record<SubmissionStatus, number>; pagination: { page: number; limit: number; total: number; totalPages: number } }>(`/api/payment-submissions?${params}`);
 }
 

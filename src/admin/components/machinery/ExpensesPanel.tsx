@@ -10,6 +10,7 @@ import {
 import { errorMessage } from '../../../lib/api';
 import { useLiveRefresh } from '../../../lib/liveUpdates';
 import { dateOnlyToday, formatDate } from '../../../utils/dateTime';
+import { getOperationYear } from '../../../lib/operationYear';
 import { Modal, inputClass, labelClass, peso, primaryButton, secondaryButton, yearOptions } from './shared';
 import { confirmAction } from '../../../app/components/common/ConfirmDialog';
 
@@ -90,7 +91,7 @@ function ExpenseModal({ machinery, expense, defaults, onClose, onSaved }: {
 
 export function ExpensesPanel({ machinery }: { machinery: Machinery[] }) {
   const currentYear = Number(dateOnlyToday().slice(0, 4));
-  const [filters, setFilters] = useState({ machineryId: '', croppingPeriod: '', year: String(currentYear), category: '' });
+  const [filters, setFilters] = useState({ machineryId: '', croppingPeriod: '', year: String(getOperationYear()), category: '' });
   const [data, setData] = useState<Awaited<ReturnType<typeof fetchExpenses>> | null>(null);
   const [editing, setEditing] = useState<MachineryExpense | null | undefined>(undefined);
 

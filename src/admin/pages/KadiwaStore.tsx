@@ -11,6 +11,7 @@ import { NewSaleSheet, SalesHistory, type SalesPeriod } from '../components/kadi
 import { VendorSalesReview } from '../components/kadiwa/VendorSalesReview';
 import { KadiwaMemberPoints } from '../components/kadiwa/KadiwaMemberPoints';
 import { useLiveRefresh } from '../../lib/liveUpdates';
+import { isPastYear, useOperationYear } from '../../lib/operationYear';
 import { dateOnlyToday } from '../../utils/dateTime';
 import { Pagination } from '../../app/components/common/UiKit';
 import { usePagination } from '../../app/components/common/usePagination';
@@ -58,7 +59,13 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
   const [restockQuantities, setRestockQuantities] = useState<Record<string, string>>({});
   const [restockingId, setRestockingId] = useState<string | null>(null);
   // Sales History opens on today; it reloads whenever the Kadiwa data does.
-  const [historyPeriod, setHistoryPeriod] = useState<SalesPeriod>(() => ({ mode: 'day', date: dateOnlyToday() }));
+  // The operation year (Settings > Annual Book): the sales and the net sales are its own; stock and capital carry over.
+  const year = useOperationYear();
+  // An earlier year opens on its Overall (the whole year).
+  const historyStart = (picked: number): SalesPeriod => (isPastYear(picked) ? { mode: 'all', date: `${picked}-12-31` } : { mode: 'day', date: dateOnlyToday() });
+  const [historyPeriod, setHistoryPeriod] = useState<SalesPeriod>(() => historyStart(year));
+  const [historyYear, setHistoryYear] = useState(year);
+  if (historyYear !== year) { setHistoryYear(year); setHistoryPeriod(historyStart(year)); }
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [branches, setBranches] = useState<KadiwaBranch[]>([]);
   const [branch, setBranchState] = useState<KadiwaBranchFilter>(savedBranch);
@@ -69,7 +76,7 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
   const setBranch = (value: KadiwaBranchFilter) => { setBranchState(value); window.localStorage.setItem(BRANCH_KEY, String(value)); };
 
   const loadData = useCallback(() => {
-    fetchKadiwaData({ limit: 100, branch })
+    fetchKadiwaData({ limit: 100, branch, year })
       .then((data) => {
         setBranches(data.branches);
         // A branch saved here that no longer exists falls back to every branch.
@@ -83,7 +90,7 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
       })
       .catch((loadError: Error) => setError(loadError.message));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [branch]);
+  }, [branch, year]);
 
   useEffect(() => { loadData(); }, [loadData]);
   useLiveRefresh(['kadiwa_inventory', 'kadiwa_sales'], loadData);

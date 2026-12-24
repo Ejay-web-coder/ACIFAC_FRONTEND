@@ -67,6 +67,7 @@ import { confirmAction } from './common/ConfirmDialog';
 import { AuditLogDetailsModal } from './AuditLogDetailsModal';
 import { auditActorName, auditTargetText } from './auditLogDetails';
 import { forgetPushOnSignOut } from '../../lib/pushNotifications';
+import { OperationYearNotice } from './OperationYearNotice';
 
 /** What the layout gives the pages under it (useOutletContext). */
 export interface LayoutOutletContext {
@@ -702,6 +703,7 @@ export function Layout({ userRole, setUserRole, setIsAuthenticated }: LayoutProp
           {/* A fill-screen page gets exactly main's height (padding included), so nothing spills over. */}
           <div className={`mx-auto w-full max-w-[1600px] px-3 py-4 sm:px-4 sm:py-5 md:px-6 md:py-6 lg:px-8 ${fillScreen ? 'lg:flex lg:h-full lg:flex-col' : ''}`}>
             <FillScreenContext.Provider value={setFillScreen}>
+              {userRole === 'admin' && <OperationYearNotice />}
               <PageHeadingContext.Provider value={setPageHeading}><Outlet context={outletContext} /></PageHeadingContext.Provider>
             </FillScreenContext.Provider>
           </div>

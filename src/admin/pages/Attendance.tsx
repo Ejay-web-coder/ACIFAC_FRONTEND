@@ -5,6 +5,7 @@ import {
 import { UserRole } from '../../app/App';
 import { EmptyState, Pagination, StatCard } from '../../app/components/common/UiKit';
 import { useLiveRefresh } from '../../lib/liveUpdates';
+import { isPastYear, useOperationYear } from '../../lib/operationYear';
 import { formatDate } from '../../utils/dateTime';
 import { ActivityStatusBadge, FIELD, RATE_RULE } from '../../app/components/attendance/shared';
 import {
@@ -27,6 +28,9 @@ const SECTIONS: Array<{ key: Section; label: string; icon: typeof CalendarCheck 
 type StatusFilter = ActivityStatus | 'needs_finalizing' | '';
 interface Filters { from: string; to: string; category: ActivityCategory | ''; status: StatusFilter; search: string }
 const NO_FILTERS: Filters = { from: '', to: '', category: '', status: '', search: '' };
+// The period starts on the operation year (Settings > Annual Book): an earlier year whole,
+// this year from January 1 on (activities already set for next year still show).
+const yearFilters = (year: number): Filters => ({ ...NO_FILTERS, from: `${year}-01-01`, to: isPastYear(year) ? `${year}-12-31` : '' });
 
 // The category as the list shows it: a General Assembly is named as one.
 const categoryText = (activity: Activity) => (activity.generalAssembly ? 'General Assembly' : activity.categoryLabel);
@@ -41,7 +45,10 @@ function attendanceSummary(activity: Activity) {
 
 export function Attendance({ userRole }: { userRole: UserRole }) {
   const [section, setSection] = useState<Section>('activities');
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const year = useOperationYear();
+  const [filters, setFilters] = useState<Filters>(() => yearFilters(year));
+  const [filtersYear, setFiltersYear] = useState(year);
+  if (filtersYear !== year) { setFiltersYear(year); setFilters(yearFilters(year)); }
   const [searchInput, setSearchInput] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -193,7 +200,7 @@ export function Attendance({ userRole }: { userRole: UserRole }) {
               </span>
             </label>
             {filtered && (
-              <button type="button" onClick={() => { setFilters(NO_FILTERS); setSearchInput(''); setPage(1); }} className="col-span-2 inline-flex min-h-10 items-center lg:col-span-1 justify-center gap-1 rounded-xl px-3 text-sm font-semibold text-gray-600 hover:bg-gray-100"><X className="h-4 w-4" />Clear</button>
+              <button type="button" onClick={() => { setFilters(yearFilters(year)); setSearchInput(''); setPage(1); }} className="col-span-2 inline-flex min-h-10 items-center lg:col-span-1 justify-center gap-1 rounded-xl px-3 text-sm font-semibold text-gray-600 hover:bg-gray-100"><X className="h-4 w-4" />Clear</button>
             )}
           </div>
           {invalidPeriod && <p className="mt-2 text-xs font-medium text-red-600" role="alert">The "From" date must not be after the "To" date.</p>}

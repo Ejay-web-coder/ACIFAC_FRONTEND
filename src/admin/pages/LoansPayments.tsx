@@ -10,6 +10,7 @@ import { createAdminLoan, fetchAdminLoanRequests, fetchAdminLoans, fetchAdminPay
 import { openProtectedFile } from '../../lib/api';
 import { addDateOnlyDays, dateOnlyToday, formatDate, formatDateTime } from '../../utils/dateTime';
 import { useLiveRefresh } from '../../lib/liveUpdates';
+import { useOperationYear } from '../../lib/operationYear';
 import { LoanApplicationModal, type LoanApplicationPayload } from '../../app/components/LoanApplicationForm';
 import { RestructureLoanModal } from '../components/RestructureLoanModal';
 import { LoanHistoryModal } from '../../app/components/LoanHistoryModal';
@@ -127,6 +128,7 @@ export function LoansPayments({ userRole }: LoansPaymentsProps) {
     paymentDate: dateOnlyToday()
   });
   const [summary, setSummary] = useState<LoanSummary | null>(null);
+  const year = useOperationYear();
   const [loanPagination, setLoanPagination] = useState<Pagination | null>(null);
   const [paymentPagination, setPaymentPagination] = useState<Pagination | null>(null);
   // Loans and payments are paged on the server; each page replaces the last.
@@ -153,9 +155,10 @@ export function LoansPayments({ userRole }: LoansPaymentsProps) {
   const loadData = useCallback(async () => {
     try {
       const search = searchTerm.trim();
+      // The operation year (Settings > Annual Book): the year's loans and payments; unpaid loans carry over.
       const [loanData, paymentData, requestData] = await Promise.all([
-        fetchAdminLoans({ page: loanPage, limit: pageSize, search, status: filterStatus === 'all' ? undefined : filterStatus }),
-        fetchAdminPayments({ page: paymentPage, limit: pageSize, search }),
+        fetchAdminLoans({ page: loanPage, limit: pageSize, search, status: filterStatus === 'all' ? undefined : filterStatus, year }),
+        fetchAdminPayments({ page: paymentPage, limit: pageSize, search, year }),
         // Every application, pending first, so the decided ones show their status too.
         fetchAdminLoanRequests({ limit: 100 }),
       ]);
@@ -168,9 +171,9 @@ export function LoansPayments({ userRole }: LoansPaymentsProps) {
     } catch (error) {
       toast.error('Unable to load loan data', { description: (error as Error).message });
     }
-  }, [searchTerm, filterStatus, loanPage, paymentPage, pageSize]);
+  }, [searchTerm, filterStatus, loanPage, paymentPage, pageSize, year]);
 
-  useEffect(() => { setLoanPage(1); setPaymentPage(1); }, [searchTerm, filterStatus, pageSize]);
+  useEffect(() => { setLoanPage(1); setPaymentPage(1); }, [searchTerm, filterStatus, pageSize, year]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void loadData(); }, 250);
@@ -281,9 +284,9 @@ export function LoansPayments({ userRole }: LoansPaymentsProps) {
       {/* Stats */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         <StatCard label="Active Loans" value={totalActive} icon={PhilippinePeso} tone="dark" />
-        <StatCard label="Total Loans (with interest)" value={`₱${totalDisbursed.toLocaleString()}`} icon={CheckCircle} />
+        <StatCard label={`Loans Released ${year} (with interest)`} value={`₱${totalDisbursed.toLocaleString()}`} icon={CheckCircle} />
         <StatCard label="Total Balance" value={`₱${totalOutstanding.toLocaleString()}`} icon={Clock} tone="soft" />
-        <StatCard label="Collected (This Month)" value={`₱${totalCollected.toLocaleString()}`} icon={PhilippinePeso} />
+        <StatCard label={`Collected (${year})`} value={`₱${totalCollected.toLocaleString()}`} icon={PhilippinePeso} />
       </div>
 
       {/* Tabs */}

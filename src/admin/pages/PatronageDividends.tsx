@@ -6,6 +6,7 @@ import { EmptyState, ListSkeleton, StatusBadge } from '../../app/components/comm
 import { confirmAction } from '../../app/components/common/ConfirmDialog';
 import { Modal, inputClass, labelClass, peso, primaryButton, secondaryButton } from '../components/machinery/shared';
 import { useLiveRefresh } from '../../lib/liveUpdates';
+import { getOperationYear } from '../../lib/operationYear';
 import { errorMessage } from '../../lib/api';
 import { dateOnlyToday, formatDate } from '../../utils/dateTime';
 import {
@@ -32,7 +33,8 @@ const parseAmount = (text: string) => (/^\d+(\.\d{1,2})?$/.test(text.trim()) ? N
 
 export function PatronageDividends() {
   const thisYear = Number(dateOnlyToday().slice(0, 4));
-  const [year, setYear] = useState(thisYear);
+  // Opens on the operation year (Settings > Annual Book).
+  const [year, setYear] = useState(() => getOperationYear());
   const [data, setData] = useState<DistributionYear | null>(null);
   const [loadError, setLoadError] = useState('');
   const [picked, setPicked] = useState<PickedMember | null>(null);

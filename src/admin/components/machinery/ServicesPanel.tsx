@@ -7,6 +7,7 @@ import { CROPPING_PERIODS, CROP_LABELS, deleteService, fetchServices, isBagUnit,
 import { errorMessage } from '../../../lib/api';
 import { useLiveRefresh } from '../../../lib/liveUpdates';
 import { dateOnlyToday, formatDate } from '../../../utils/dateTime';
+import { getOperationYear } from '../../../lib/operationYear';
 import { PaymentModal } from './PaymentModal';
 import { RecordServiceModal } from './RecordServiceModal';
 import { CropBadge, ServiceStatusBadge, bags, hectares, peso, primaryButton, yearOptions } from './shared';
@@ -16,7 +17,7 @@ const selectClass = 'h-10 w-full rounded-xl border border-gray-300 bg-white px-3
 
 export function ServicesPanel({ machinery, rentalRequests, operations = [] }: { machinery: Machinery[]; rentalRequests: RentalRequest[]; operations?: MachineryOperation[] }) {
   const currentYear = Number(dateOnlyToday().slice(0, 4));
-  const [filters, setFilters] = useState({ machineryId: '', croppingPeriod: '', year: String(currentYear), paymentStatus: '', search: '' });
+  const [filters, setFilters] = useState({ machineryId: '', croppingPeriod: '', year: String(getOperationYear()), paymentStatus: '', search: '' });
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [data, setData] = useState<Awaited<ReturnType<typeof fetchServices>> | null>(null);
