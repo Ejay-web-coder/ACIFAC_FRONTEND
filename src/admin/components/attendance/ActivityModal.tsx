@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Ban, CalendarClock, ChevronDown, History, LoaderCircle, Lock, MapPin, Pencil, ScanQrCode, UserRound, X } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Ban, CalendarClock, ChevronDown, History, LoaderCircle, Lock, MapPin, Pencil, ScanQrCode, Trash2, UserRound, X } from 'lucide-react';
 import { ScanCheckInModal } from './ScanCheckInModal';
 import { toast } from 'sonner';
 import { errorMessage } from '../../../lib/api';
@@ -13,11 +13,12 @@ import {
 } from '../../../app/services/attendanceApi';
 import { ActivityFormModal } from './ActivityFormModal';
 import { AttendanceSheet } from './AttendanceSheet';
+import { ConfirmDialog, DeleteActivityDialog } from './AttendanceDialogs';
 import { confirmAction } from '../../../app/components/common/ConfirmDialog';
 
 /** One activity. details: a read-only summary of the activity and its
  * attendance, with the history of changes. record: the attendance list to mark,
- * with Finalize, Edit and Cancel. */
+ * with Finalize, Edit, Cancel and Delete. */
 export function ActivityModal({ activityId, mode, onClose, onChanged }: {
   activityId: number;
   mode: 'details' | 'record';
@@ -28,7 +29,7 @@ export function ActivityModal({ activityId, mode, onClose, onChanged }: {
   const [error, setError] = useState('');
   const [pendingCount, setPendingCount] = useState(0);
   const [sheetKey, setSheetKey] = useState(0);
-  const [dialog, setDialog] = useState<'edit' | 'finalize' | 'cancel' | null>(null);
+  const [dialog, setDialog] = useState<'edit' | 'finalize' | 'cancel' | 'delete' | null>(null);
   // Check-in at the door with members' ID cards.
   const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -217,6 +218,7 @@ export function ActivityModal({ activityId, mode, onClose, onChanged }: {
                 {details.status !== 'cancelled' && !details.final && (
                   <button type="button" onClick={() => setDialog('cancel')} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-red-200 px-4 text-sm font-semibold text-red-700 hover:bg-red-50"><Ban className="h-4 w-4" />Cancel Activity</button>
                 )}
+                <button type="button" onClick={() => setDialog('delete')} disabled={pendingCount > 0} title={pendingCount ? 'Save or discard your changes first' : undefined} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-red-200 px-4 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"><Trash2 className="h-4 w-4" />Delete</button>
               </div>
               <div className="grid grid-cols-1 gap-2 sm:flex">
                 {canScanCheckIn(details) && (
@@ -242,6 +244,10 @@ export function ActivityModal({ activityId, mode, onClose, onChanged }: {
         <ActivityFormModal activity={details} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); afterChange(); }} />
       )}
 
+      {details && dialog === 'delete' && (
+        <DeleteActivityDialog activity={details} today={details.today} onClose={() => setDialog(null)} onDeleted={() => { onChanged(); onClose(); }} />
+      )}
+
       {details && dialog === 'finalize' && (
         <ConfirmDialog
           title="Finalize the attendance?"
@@ -252,7 +258,7 @@ export function ActivityModal({ activityId, mode, onClose, onChanged }: {
         >
           <ul className="list-disc space-y-1.5 pl-5 text-sm text-gray-700">
             <li><strong>{details.toMarkAbsent}</strong> active {details.toMarkAbsent === 1 ? 'member who is' : 'members who are'} not marked (or scanned) will be recorded <strong>Absent</strong>. Mark excused members first.</li>
-            {details.category === 'meeting' && <li>The meeting dues (share capital and savings) are added under Dues for everyone on the list{(details.absenceFine ?? 0) > 0 ? <>, and the <strong>{formatPeso(details.absenceFine)}</strong> {details.generalAssembly ? 'General Assembly ' : ''}absence fine for those recorded absent</> : ' (this meeting has no absence fine)'}.</li>}
+            {details.category === 'meeting' && <li>The meeting dues (savings) are added under Dues for everyone on the list{(details.absenceFine ?? 0) > 0 ? <>, and the <strong>{formatPeso(details.absenceFine)}</strong> {details.generalAssembly ? 'General Assembly ' : ''}absence fine for those recorded absent</> : ' (this meeting has no absence fine)'}.</li>}
             {notMarkedLeftOut > 0 && <li>{notMarkedLeftOut} inactive, suspended or terminated {notMarkedLeftOut === 1 ? 'member is' : 'members are'} not marked and will be left out (not counted).</li>}
             <li>The activity becomes <strong>Completed</strong> and counts in attendance rates.</li>
             <li>Records can still be corrected afterwards; each correction needs a reason and is kept in the change history.</li>
@@ -277,29 +283,5 @@ export function ActivityModal({ activityId, mode, onClose, onChanged }: {
         </ConfirmDialog>
       )}
     </>
-  );
-}
-
-function ConfirmDialog({ title, children, confirmLabel, busy, tone = 'primary', onCancel, onConfirm }: {
-  title: string;
-  children: ReactNode;
-  confirmLabel: string;
-  busy: boolean;
-  tone?: 'primary' | 'danger';
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <div className="acf-modal fixed inset-0 z-[60] flex items-center justify-center bg-gray-900/40 p-4" role="alertdialog" aria-modal="true" aria-labelledby="attendance-confirm-title"
-      onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onCancel(); } }}>
-      <div className="w-full max-w-lg rounded-2xl bg-white shadow-2xl">
-        <div className="border-b border-gray-200 px-5 py-4"><h3 id="attendance-confirm-title" className="text-lg font-bold text-gray-900">{title}</h3></div>
-        <div className="px-5 py-4">{children}</div>
-        <div className="flex flex-col-reverse gap-2 border-t border-gray-200 px-5 py-4 sm:flex-row sm:justify-end">
-          <button type="button" onClick={onCancel} className="inline-flex min-h-11 items-center justify-center rounded-xl bg-gray-100 px-4 text-sm font-semibold text-gray-700 hover:bg-gray-200">Go Back</button>
-          <button type="button" onClick={onConfirm} disabled={busy} className={`inline-flex min-h-11 items-center justify-center rounded-xl px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 ${tone === 'danger' ? 'bg-red-600 hover:bg-red-700' : 'bg-green-700 hover:bg-green-800'}`}>{confirmLabel}</button>
-        </div>
-      </div>
-    </div>
   );
 }

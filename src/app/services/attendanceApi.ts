@@ -1,7 +1,7 @@
 // Member attendance monitoring: activities, attendance records, reports and
 // each member's participation. The office uses /api/attendance; members only
 // read their own records through /api/members/me/attendance.
-import { apiGet, apiPatch, apiPost, apiPut } from '../../lib/api';
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../../lib/api';
 import type { Pagination } from './authApi';
 
 export type ActivityCategory = 'community_development' | 'education_training' | 'meeting';
@@ -276,6 +276,14 @@ export const saveAbsenceFines = (fines: { absenceFine: string; assemblyFine: str
   apiPut<{ success: boolean; message: string; data: AbsenceFines }>('/api/attendance/fines', fines);
 
 export const cancelActivity = (id: number, reason: string) => apiPatch<{ success: boolean; message: string; data: Activity }>(`/api/attendance/activities/${id}/cancel`, { reason });
+
+/** Deletes the activity with its attendance and unpaid meeting dues; refused once any of its dues was paid. A reason is needed when attendance was saved. */
+export const deleteActivity = (id: number, reason?: string) =>
+  apiDelete<{ success: boolean; message: string; data: { id: number; records: number; duesRemoved: number; membersNotified: boolean } }>(`/api/attendance/activities/${id}`, { reason });
+
+/** Deletes one member's attendance record (and their unpaid dues of that meeting). A reason is needed once the attendance is final. */
+export const deleteAttendanceRecord = (id: number, reason?: string) =>
+  apiDelete<{ success: boolean; message: string; data: { name: string; final: boolean; duesRemoved: number } }>(`/api/attendance/records/${id}`, { reason });
 
 export const fetchActivityMembers = (id: number, params: { search?: string; filter?: AttendanceStatus | 'all' | 'unmarked'; page?: number; limit?: number }) =>
   apiGet<{ success: boolean; data: ActivityMemberRow[]; pagination: Pagination }>(`/api/attendance/activities/${id}/members${query({ ...params })}`);

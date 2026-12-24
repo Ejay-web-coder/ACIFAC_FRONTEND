@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowRightLeft, CalendarCheck, CheckCircle2, ChevronRight, CircleDollarSign, HandCoins, LoaderCircle, ReceiptText, ScanQrCode, Search, Users, X } from 'lucide-react';
+import { ArrowRightLeft, CalendarCheck, Check, CheckCircle2, ChevronRight, CircleDollarSign, HandCoins, LoaderCircle, ReceiptText, ScanQrCode, Search, Users, X } from 'lucide-react';
 import { ScanMemberDialog } from '../../app/components/idcard/ScanMemberDialog';
 import { toast } from 'sonner';
 import { EmptyState, ListSkeleton, Pagination, StatCard, StatusBadge } from '../../app/components/common/UiKit';
@@ -12,14 +12,15 @@ import { errorMessage } from '../../lib/api';
 import { dateOnlyToday, formatDate } from '../../utils/dateTime';
 import { formatPeso, sumMoney } from '../../utils/money';
 import {
-  addTransferFee, chargeMeetingDues, DUE_KIND_LABELS, DUES_PAYMENT_METHOD, fetchDuesMeetings, fetchMemberDues, fetchMemberDuesList, recordDuesPayment, waiveDue,
-  type Due, type DuesFilter, type DuesMeeting, type DuesRates, type DuesSummary, type MemberDuesDetail, type MemberDuesRow,
+  addTransferFee, chargeMeetingDues, DUE_FILTER_KINDS, dueKindLabel, DUES_PAYMENT_METHOD, fetchDuesMeetings, fetchMemberDues, fetchMemberDuesList, recordDuesPayment, waiveDue,
+  type Due, type DueFilterKind, type DuesFilter, type DuesMeeting, type DuesRates, type DuesSummary, type MemberDuesDetail, type MemberDuesRow,
 } from '../../app/services/duesApi';
 
-// Dues under the Membership Policy: what each member was charged (share
-// capital and savings at every meeting, absence fines, transfer fees), what
-// they paid and what they still owe. Meeting dues are added when a meeting's
-// attendance is finalized under Attendance.
+// Dues under the Membership Policy: what each member was charged (savings at
+// every meeting, absence fines, transfer fees), what they paid and what they
+// still owe. Meeting dues are added when a meeting's attendance is finalized
+// under Attendance. The list can be narrowed to some kinds of due (any of
+// those chosen), e.g. meeting fines and savings: its figures count only those.
 
 type Section = 'members' | 'meetings';
 const INPUT = 'w-full rounded-xl border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-600';
@@ -34,6 +35,7 @@ export function Dues() {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<DuesFilter>('owing');
+  const [kinds, setKinds] = useState<DueFilterKind[]>([]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [rows, setRows] = useState<MemberDuesRow[] | null>(null);
@@ -52,7 +54,7 @@ export function Dues() {
 
   const load = useCallback(async () => {
     try {
-      const response = await fetchMemberDuesList({ search: query, filter, page, limit: pageSize });
+      const response = await fetchMemberDuesList({ search: query, filter, kinds, page, limit: pageSize });
       setRows(response.data);
       setTotal(response.pagination.total);
       setTotals(response.totals);
@@ -61,20 +63,30 @@ export function Dues() {
       toast.error(errorMessage(error, 'Unable to load dues.'));
       setRows([]);
     }
-  }, [query, filter, page, pageSize]);
+  }, [query, filter, kinds, page, pageSize]);
 
   useEffect(() => { void load(); }, [load]);
   useLiveRefresh(['member_dues', 'member_dues_payments'], () => { void load(); setRefreshKey((key) => key + 1); });
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const toggleKind = (kind: DueFilterKind) => {
+    setKinds((current) => (current.includes(kind) ? current.filter((value) => value !== kind) : DUE_FILTER_KINDS.map((option) => option.value).filter((value) => value === kind || current.includes(value))));
+    setPage(1);
+  };
+  // "Meeting fines and savings": what the figures count when some kinds are chosen.
+  const kindsText = (() => {
+    const names = DUE_FILTER_KINDS.filter((option) => kinds.includes(option.value)).map((option) => option.label.toLowerCase());
+    return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '';
+  })();
+  const onlyText = kindsText ? `${kindsText.charAt(0).toUpperCase()}${kindsText.slice(1)} only` : undefined;
   return (
     <div className="space-y-6">
       <p className="text-sm text-gray-600">What each member was charged, has paid and still owes. Meeting dues are added when a meeting's attendance is finalized; collect them here.</p>
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <StatCard label="Still owed" value={formatPeso(totals?.unpaid ?? 0)} icon={CircleDollarSign} tone="warning" loading={!totals} detail={`${totals?.unpaidCount ?? 0} unpaid dues`} />
-        <StatCard label="Members owing" value={String(totals?.membersOwing ?? 0)} icon={Users} loading={!totals} />
-        <StatCard label="Collected" value={formatPeso(totals?.paid ?? 0)} icon={HandCoins} tone="dark" loading={!totals} />
-        <StatCard label="Waived" value={formatPeso(totals?.waived ?? 0)} icon={CheckCircle2} loading={!totals} />
+        <StatCard label="Still owed" value={formatPeso(totals?.unpaid ?? 0)} icon={CircleDollarSign} tone="warning" loading={!totals} detail={`${totals?.unpaidCount ?? 0} unpaid dues${onlyText ? ` · ${onlyText.charAt(0).toLowerCase()}${onlyText.slice(1)}` : ''}`} />
+        <StatCard label="Members owing" value={String(totals?.membersOwing ?? 0)} icon={Users} loading={!totals} detail={onlyText} />
+        <StatCard label="Collected" value={formatPeso(totals?.paid ?? 0)} icon={HandCoins} tone="dark" loading={!totals} detail={onlyText} />
+        <StatCard label="Waived" value={formatPeso(totals?.waived ?? 0)} icon={CheckCircle2} loading={!totals} detail={onlyText} />
       </div>
       <DuesRatesNote rates={rates} />
 
@@ -102,9 +114,25 @@ export function Dues() {
               <ScanQrCode className="h-4 w-4" />Scan ID
             </button>
           </div>
+          {/* Kinds of due: any of those chosen; none chosen = every due. */}
+          <div className="flex flex-wrap items-center gap-2 border-b border-gray-100 px-4 py-3" role="group" aria-label="Kinds of due">
+            <span className="text-sm font-medium text-gray-600">Show:</span>
+            {DUE_FILTER_KINDS.map((option) => {
+              const on = kinds.includes(option.value);
+              return (
+                <button key={option.value} type="button" aria-pressed={on} onClick={() => toggleKind(option.value)}
+                  className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold ${on ? 'border-green-600 bg-green-50 text-green-800' : 'border-gray-300 text-gray-600 hover:bg-gray-50'}`}>
+                  {on && <Check className="h-4 w-4" aria-hidden="true" />}{option.label}
+                </button>
+              );
+            })}
+            {kinds.length > 0 && (
+              <button type="button" onClick={() => { setKinds([]); setPage(1); }} className="min-h-9 rounded-lg px-2 text-sm font-semibold text-gray-500 hover:bg-gray-100 hover:text-gray-800">All dues</button>
+            )}
+          </div>
           {!rows ? <ListSkeleton rows={5} /> : !rows.length ? (
-            <EmptyState icon={ReceiptText} compact title={filter === 'owing' ? 'Nobody owes anything' : 'No members found'}
-              message={filter === 'owing' ? 'Dues appear here once a meeting\'s attendance is finalized.' : 'Try another search or filter.'} />
+            <EmptyState icon={ReceiptText} compact title={filter === 'owing' ? (kindsText ? `Nobody owes ${kindsText}` : 'Nobody owes anything') : 'No members found'}
+              message={filter === 'owing' && !kindsText ? 'Dues appear here once a meeting\'s attendance is finalized.' : 'Try another search or filter.'} />
           ) : (
             <>
               <ul className="divide-y divide-gray-100 md:hidden">
@@ -115,6 +143,12 @@ export function Dues() {
                         <p className="truncate font-semibold text-gray-900">{row.name}</p>
                         <p className="text-xs text-gray-500">{row.memberNumber || '—'}{row.memberStatus === 'archived' ? ' · terminated' : ''}</p>
                         {row.unpaid > 0 && <p className="mt-0.5 text-xs text-gray-500">Oldest from {formatDate(row.oldestUnpaid)}</p>}
+                        {row.unpaid > 0 && (
+                          <p className="mt-0.5 text-xs text-gray-600">
+                            {([['Savings', row.unpaidSavings], ['Meeting fines', row.unpaidMeetingFines], ['Assembly fines', row.unpaidAssemblyFines], ['Fees', row.unpaidFees]] as const)
+                              .filter(([, value]) => value > 0).map(([label, value]) => `${label} ${formatPeso(value)}`).join(' · ')}
+                          </p>
+                        )}
                       </div>
                       <div className="flex shrink-0 items-center gap-2 text-right">
                         <div>
@@ -130,13 +164,13 @@ export function Dues() {
               <div className="hidden overflow-x-auto md:block">
                 <table className="w-full min-w-[900px] text-sm">
                   <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500">
-                    <tr>{['Member', 'Share capital', 'Savings', 'Fines', 'Fees', 'Still owed', 'Paid', 'Oldest unpaid', ''].map((heading) => <th key={heading} className="px-4 py-3 font-medium">{heading}</th>)}</tr>
+                    <tr>{['Member', 'Savings', 'Meeting fines', 'Assembly fines', 'Fees', 'Still owed', 'Paid', 'Oldest unpaid', ''].map((heading) => <th key={heading} className="px-4 py-3 font-medium" title={heading === 'Assembly fines' ? 'General Assembly absence fines' : undefined}>{heading}</th>)}</tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
                     {rows.map((row) => (
                       <tr key={row.memberId} className="hover:bg-gray-50">
                         <td className="px-4 py-3"><p className="font-medium text-gray-900">{row.name}</p><p className="text-xs text-gray-500">{row.memberNumber || '—'}{row.memberStatus === 'archived' ? ' · terminated' : ''}</p></td>
-                        {[row.unpaidShareCapital, row.unpaidSavings, row.unpaidFines, row.unpaidFees].map((value, index) => <td key={index} className={`whitespace-nowrap px-4 py-3 tabular-nums ${value ? 'text-gray-900' : 'text-gray-400'}`}>{formatPeso(value)}</td>)}
+                        {[row.unpaidSavings, row.unpaidMeetingFines, row.unpaidAssemblyFines, row.unpaidFees].map((value, index) => <td key={index} className={`whitespace-nowrap px-4 py-3 tabular-nums ${value ? 'text-gray-900' : 'text-gray-400'}`}>{formatPeso(value)}</td>)}
                         <td className={`whitespace-nowrap px-4 py-3 font-bold tabular-nums ${row.unpaid > 0 ? 'text-amber-700' : 'text-green-700'}`}>{formatPeso(row.unpaid)}</td>
                         <td className="whitespace-nowrap px-4 py-3 tabular-nums text-gray-700">{formatPeso(row.paid)}</td>
                         <td className="whitespace-nowrap px-4 py-3 text-gray-600">{row.oldestUnpaid ? formatDate(row.oldestUnpaid) : '—'}</td>
@@ -230,7 +264,7 @@ function Field({ label, children, hint }: { label: string; children: ReactNode; 
   return <label className="block text-sm font-medium text-gray-700">{label}<div className="mt-1.5">{children}</div>{hint && <p className="mt-1 text-xs font-normal text-gray-500">{hint}</p>}</label>;
 }
 
-const dueTitle = (due: Due) => (due.activityTitle ? `${DUE_KIND_LABELS[due.kind]}: ${due.activityTitle}` : due.description || DUE_KIND_LABELS[due.kind]);
+const dueTitle = (due: Due) => (due.activityTitle ? `${dueKindLabel(due)}: ${due.activityTitle}` : due.description || dueKindLabel(due));
 
 function MemberDuesModal({ member, refreshKey, onChanged, onClose }: { member: { id: number; name: string; memberNumber: string | null }; refreshKey: number; onChanged: () => void; onClose: () => void }) {
   const [detail, setDetail] = useState<MemberDuesDetail | null>(null);
@@ -391,7 +425,7 @@ function MemberDuesModal({ member, refreshKey, onChanged, onClose }: { member: {
                   <Field label="Paid by"><input value={DUES_PAYMENT_METHOD} readOnly aria-readonly="true" title="Dues are paid in cash only" className={`${INPUT} cursor-default bg-gray-50 text-gray-700`} /></Field>
                   <Field label="OR / reference"><input value={payment.reference} onChange={(event) => setPayment({ ...payment, reference: event.target.value })} className={INPUT} placeholder="Optional" /></Field>
                 </div>
-                <p className="text-xs text-green-900">The share capital part is recorded as a share capital contribution and the savings part as a savings deposit.</p>
+                <p className="text-xs text-green-900">The savings part is recorded as a savings deposit{chosen.some((due) => due.kind === 'share_capital') ? ' and the share capital part (a due from before meetings stopped charging it) as a share capital contribution' : ''}; fines and fees are income of the cooperative.</p>
                 <button type="submit" disabled={busy} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-green-600 px-4 font-semibold text-white hover:bg-green-700 disabled:opacity-60 sm:w-auto">
                   {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <HandCoins className="h-4 w-4" />}Record payment of {formatPeso(chosenTotal)}
                 </button>

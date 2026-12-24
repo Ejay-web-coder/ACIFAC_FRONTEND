@@ -8,6 +8,7 @@ import { useMyMemberData } from '../../lib/useMyMemberData';
 import { sumMoney } from '../../utils/money';
 import { dateOnlyToday, formatDate } from '../../utils/dateTime';
 import { UpcomingActivities } from '../components/UpcomingActivities';
+import { DuesFinesCard } from '../components/DuesFinesCard';
 
 interface MemberDashboardProps {
   userRole: UserRole;
@@ -94,7 +95,7 @@ export function MemberDashboard({ userRole }: MemberDashboardProps) {
     <p className="flex flex-1 items-center justify-center px-4 py-5 text-center text-sm text-gray-500">No transactions yet. Your loan payments appear here once recorded.</p>
   );
 
-  // Fits one screen: the savings, the loan balance and share capital, then the recent transactions and activities.
+  // The savings, the loan balance and share capital, the unpaid fines and dues, then the recent transactions and activities.
   return (
     <div className="space-y-3 lg:space-y-4">
       {/* Your total savings */}
@@ -112,6 +113,9 @@ export function MemberDashboard({ userRole }: MemberDashboardProps) {
         <FigureCard icon={Banknote} label="Loan balance" value={peso(loanBalance)} detail={`Still owed on ${loansText}`} link={{ to: '/loan-status', label: 'See loan status' }} />
         <FigureCard icon={TrendingUp} label="Share capital" value={peso(member.share_capital)} detail="Your paid-up share in the cooperative" />
       </div>
+
+      {/* The penalties (absence fines) and other dues not paid yet; opens the list. */}
+      <DuesFinesCard />
 
       {/* Phones: one card with two tabs. Wide screens: the two cards side by side. */}
       <section className="rounded-2xl border border-gray-200 bg-white shadow-[var(--shadow-card)] lg:hidden" aria-label="Recent transactions and upcoming activities">

@@ -121,7 +121,7 @@ export const apiGet = <T>(path: string) => apiFetch<T>(path);
 export const apiPost = <T>(path: string, body?: unknown) => apiFetch<T>(path, { method: 'POST', body: body instanceof FormData ? body : JSON.stringify(body ?? {}) });
 export const apiPut = <T>(path: string, body?: unknown) => apiFetch<T>(path, { method: 'PUT', body: JSON.stringify(body ?? {}) });
 export const apiPatch = <T>(path: string, body?: unknown) => apiFetch<T>(path, { method: 'PATCH', body: JSON.stringify(body ?? {}) });
-export const apiDelete = <T>(path: string) => apiFetch<T>(path, { method: 'DELETE' });
+export const apiDelete = <T>(path: string, body?: unknown) => apiFetch<T>(path, body === undefined ? { method: 'DELETE' } : { method: 'DELETE', body: JSON.stringify(body) });
 
 // Downloads a protected file (sent with the session cookie) to show it in the page.
 export async function fetchProtectedBlob(path: string) {

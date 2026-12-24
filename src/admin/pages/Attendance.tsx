@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  AlertTriangle, CalendarCheck, CalendarClock, CalendarDays, CalendarPlus, ClipboardCheck, ClipboardList, FileBarChart, Gavel, History, LoaderCircle, MapPin, Pencil, Percent, Search, Users, X,
+  AlertTriangle, CalendarCheck, CalendarClock, CalendarDays, CalendarPlus, ClipboardCheck, ClipboardList, FileBarChart, Gavel, History, LoaderCircle, MapPin, Pencil, Percent, Search, Trash2, Users, X,
 } from 'lucide-react';
 import { UserRole } from '../../app/App';
 import { EmptyState, Pagination, StatCard } from '../../app/components/common/UiKit';
@@ -15,6 +15,7 @@ import type { Pagination as PageInfo } from '../../app/services/authApi';
 import { ActivityFormModal } from '../components/attendance/ActivityFormModal';
 import { ActivityModal } from '../components/attendance/ActivityModal';
 import { FinesModal } from '../components/attendance/FinesModal';
+import { DeleteActivityDialog } from '../components/attendance/AttendanceDialogs';
 import { AttendanceHistory, MemberParticipationModal, ParticipationReport } from '../components/attendance/AttendanceReports';
 
 type Section = 'activities' | 'history' | 'reports';
@@ -55,8 +56,9 @@ export function Attendance({ userRole }: { userRole: UserRole }) {
   const [showCreate, setShowCreate] = useState(false);
   const [showFines, setShowFines] = useState(false);
   const [openActivity, setOpenActivity] = useState<{ id: number; record: boolean } | null>(null);
-  // An activity not held yet is edited straight from the list.
+  // Edit and Delete straight from the list.
   const [editing, setEditing] = useState<Activity | null>(null);
+  const [deleting, setDeleting] = useState<Activity | null>(null);
   const [openMember, setOpenMember] = useState<number | null>(null);
   const invalidPeriod = Boolean(filters.from && filters.to && filters.from > filters.to);
 
@@ -112,17 +114,18 @@ export function Attendance({ userRole }: { userRole: UserRole }) {
   ];
 
   const actionButtons = (activity: Activity) => (
-    <div className="flex items-center justify-end gap-1.5">
+    <div className="flex flex-wrap items-center justify-end gap-1.5">
       {canRecord(activity) && (
         <button type="button" onClick={(event) => { event.stopPropagation(); open(activity, true); }} className="inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-green-600 px-3 text-xs font-semibold text-white hover:bg-green-700" aria-label={`Record attendance for ${activity.title}`}>
           <ClipboardList className="h-3.5 w-3.5" />{activity.final ? 'Correct' : 'Record'}
         </button>
       )}
-      {!canRecord(activity) && activity.status !== 'cancelled' && (
-        <button type="button" onClick={(event) => { event.stopPropagation(); setEditing(activity); }} className="inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-green-600 px-3 text-xs font-semibold text-green-700 hover:bg-green-50" aria-label={`Edit ${activity.title}`}>
-          <Pencil className="h-3.5 w-3.5" />Edit
-        </button>
-      )}
+      <button type="button" onClick={(event) => { event.stopPropagation(); setEditing(activity); }} className="inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-green-600 px-3 text-xs font-semibold text-green-700 hover:bg-green-50" aria-label={`Edit ${activity.title}`}>
+        <Pencil className="h-3.5 w-3.5" />Edit
+      </button>
+      <button type="button" onClick={(event) => { event.stopPropagation(); setDeleting(activity); }} className="inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-red-200 px-3 text-xs font-semibold text-red-700 hover:bg-red-50" aria-label={`Delete ${activity.title}`}>
+        <Trash2 className="h-3.5 w-3.5" />Delete
+      </button>
       <button type="button" onClick={(event) => { event.stopPropagation(); open(activity); }} className="inline-flex min-h-9 items-center whitespace-nowrap rounded-lg border border-gray-200 px-3 text-xs font-semibold text-gray-700 hover:bg-gray-50" aria-label={`Summary of ${activity.title}`}>Details</button>
     </div>
   );
@@ -271,7 +274,7 @@ export function Attendance({ userRole }: { userRole: UserRole }) {
                 </ul>
                 {/* Desktops: table */}
                 <div className="hidden overflow-x-auto lg:block">
-                  <table className="w-full min-w-[1000px] text-sm">
+                  <table className="w-full min-w-[1120px] text-sm">
                     <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500">
                       <tr>{['Activity', 'Category', 'Date', 'Venue', 'Attendance', 'Status', ''].map((heading, index) => <th key={heading || index} className="px-4 py-3 font-medium">{heading || <span className="sr-only">Actions</span>}</th>)}</tr>
                     </thead>
@@ -312,6 +315,9 @@ export function Attendance({ userRole }: { userRole: UserRole }) {
       )}
       {editing && (
         <ActivityFormModal activity={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />
+      )}
+      {deleting && (
+        <DeleteActivityDialog activity={deleting} today={today} onClose={() => setDeleting(null)} onDeleted={() => { setDeleting(null); reload(); }} />
       )}
       {openActivity && <ActivityModal activityId={openActivity.id} mode={openActivity.record ? 'record' : 'details'} onClose={() => setOpenActivity(null)} onChanged={reload} />}
       {showFines && <FinesModal onClose={() => setShowFines(false)} />}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { ClipboardList, Download, FileBarChart, LoaderCircle, Search, X } from 'lucide-react';
+import { ClipboardList, Download, FileBarChart, LoaderCircle, Pencil, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { errorMessage } from '../../../lib/api';
 import { useLiveRefresh } from '../../../lib/liveUpdates';
@@ -7,6 +7,7 @@ import { dateOnlyToday, formatDate } from '../../../utils/dateTime';
 import { EmptyState, Pagination } from '../../../app/components/common/UiKit';
 import { AttendanceBadge, downloadCsv, FIELD, RATE_RULE } from '../../../app/components/attendance/shared';
 import { ParticipationProfile } from '../../../app/components/attendance/ParticipationProfile';
+import { DeleteRecordDialog, EditRecordDialog } from './AttendanceDialogs';
 import {
   ACTIVITY_CATEGORIES, ATTENDANCE_LABELS, ATTENDANCE_STATUSES, CATEGORY_LABELS, fetchAttendanceRecords, fetchParticipationReport, formatClock, rateLabel,
   type ActivityCategory, type AttendanceRecord, type AttendanceStatus, type ParticipationCounts, type ParticipationRow,
@@ -91,6 +92,8 @@ export function AttendanceHistory({ onOpenActivity, onOpenMember }: { onOpenActi
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState(false);
   const [tick, setTick] = useState(0);
+  const [editing, setEditing] = useState<AttendanceRecord | null>(null);
+  const [deleting, setDeleting] = useState<AttendanceRecord | null>(null);
   const invalidPeriod = Boolean(filters.from && filters.to && filters.from > filters.to);
 
   useEffect(() => {
@@ -128,11 +131,23 @@ export function AttendanceHistory({ onOpenActivity, onOpenMember }: { onOpenActi
     }
   };
 
+  const reload = () => setTick((value) => value + 1);
+  const recordButtons = (row: AttendanceRecord) => (
+    <div className="flex items-center justify-end gap-1.5">
+      <button type="button" onClick={() => setEditing(row)} className="inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-green-600 px-3 text-xs font-semibold text-green-700 hover:bg-green-50" aria-label={`Edit the attendance of ${row.memberName} at ${row.title}`}>
+        <Pencil className="h-3.5 w-3.5" />Edit
+      </button>
+      <button type="button" onClick={() => setDeleting(row)} className="inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-red-200 px-3 text-xs font-semibold text-red-700 hover:bg-red-50" aria-label={`Delete the attendance of ${row.memberName} at ${row.title}`}>
+        <Trash2 className="h-3.5 w-3.5" />Delete
+      </button>
+    </div>
+  );
+
   return (
     <section className="rounded-2xl border border-gray-200 bg-white shadow-[var(--shadow-card)]" aria-labelledby="attendance-history-title">
       <div className="border-b border-gray-100 px-4 pt-4">
         <h2 id="attendance-history-title" className="text-lg font-bold text-gray-900">Attendance History</h2>
-        <p className="pb-1 text-sm text-gray-600">Every attendance record of activities that were not cancelled. Filter by member, category, status or activity date.</p>
+        <p className="pb-1 text-sm text-gray-600">Every attendance record of activities that were not cancelled. Filter by member, category, status or activity date. Edit or Delete changes one member's record; once the attendance is final each change needs a reason.</p>
       </div>
       <FilterBar state={state} statusLabel="Attendance status">{exportButton(exporting, !summary?.total, () => { void exportCsv(); })}</FilterBar>
       {summary && (
@@ -159,13 +174,14 @@ export function AttendanceHistory({ onOpenActivity, onOpenMember }: { onOpenActi
                       <button type="button" onClick={() => onOpenActivity(row.activityId)} className="text-left text-sm text-green-800 hover:underline">{row.title}</button>
                       <p className="text-xs text-gray-500">{formatDate(row.activityDate, true)} · {row.categoryLabel}{!row.final && <span className="font-medium text-amber-700"> · Not final</span>}</p>
                       {(row.checkInTime || row.remarks) && <p className="text-xs text-gray-600">{row.checkInTime ? `Checked in ${formatClock(row.checkInTime)}. ` : ''}{row.remarks}</p>}
+                      <div className="pt-1">{recordButtons(row)}</div>
                     </li>
                   ))}
                 </ul>
                 <div className="hidden overflow-x-auto md:block">
-                  <table className="mt-2 w-full min-w-[960px] text-sm">
+                  <table className="mt-2 w-full min-w-[1120px] text-sm">
                     <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500">
-                      <tr>{['Date', 'Activity', 'Member', 'Attendance', 'Check-in', 'Remarks', 'Recorded By'].map((heading) => <th key={heading} className="px-4 py-3 font-medium">{heading}</th>)}</tr>
+                      <tr>{['Date', 'Activity', 'Member', 'Attendance', 'Check-in', 'Remarks', 'Recorded By', ''].map((heading, index) => <th key={heading || index} className="px-4 py-3 font-medium">{heading || <span className="sr-only">Actions</span>}</th>)}</tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100">
                       {rows.map((row) => (
@@ -183,6 +199,7 @@ export function AttendanceHistory({ onOpenActivity, onOpenMember }: { onOpenActi
                           <td className="whitespace-nowrap px-4 py-3 text-gray-700">{row.checkInTime ? formatClock(row.checkInTime) : ''}</td>
                           <td className="px-4 py-3 text-gray-600">{row.remarks || ''}</td>
                           <td className="px-4 py-3 text-xs text-gray-500">{row.source === 'finalization' ? 'Not marked; absent at finalization' : row.recordedBy ?? ''}</td>
+                          <td className="px-4 py-3">{recordButtons(row)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -191,6 +208,8 @@ export function AttendanceHistory({ onOpenActivity, onOpenMember }: { onOpenActi
               </div>
             )}
       <Pagination page={page} totalPages={totalPages} total={summary?.total ?? 0} pageSize={pageSize} onPageChange={state.setPage} onPageSizeChange={(size) => { state.setPageSize(size); state.setPage(1); }} label="records" />
+      {editing && <EditRecordDialog record={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
+      {deleting && <DeleteRecordDialog record={deleting} onClose={() => setDeleting(null)} onDeleted={() => { setDeleting(null); reload(); }} />}
     </section>
   );
 }
