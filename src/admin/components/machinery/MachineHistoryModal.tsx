@@ -80,7 +80,7 @@ export function MachineHistoryModal({ machine, from, to, periodLabel, onClose }:
                           <td className="px-3 py-2">{row.clientName}{row.clientCategory === 'non_member' && <span className="ml-1 text-xs text-gray-500">(non-member)</span>}
                             {row.operatorName && <p className="text-xs text-gray-500">Operator: {row.operatorName}</p>}</td>
                           <td className="px-3 py-2 text-right tabular-nums">{paidInHunos(row) ? <>{bags(row.feeBags)}<span className="block text-xs text-gray-500">hunos</span></> : peso(row.feeAmount)}</td>
-                          <td className="px-3 py-2 text-right tabular-nums">{paidInHunos(row) ? '—' : peso(row.amountPaid)}</td>
+                          <td className="px-3 py-2 text-right tabular-nums">{paidInHunos(row) ? '-' : peso(row.amountPaid)}</td>
                           <td className="px-3 py-2"><ServiceStatusBadge service={row} /></td>
                         </tr>
                       ))}

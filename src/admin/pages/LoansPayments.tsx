@@ -490,7 +490,7 @@ export function LoansPayments({ userRole }: LoansPaymentsProps) {
                       <td className="px-4 py-3 text-sm text-gray-600">₱{payment.interestPaid.toLocaleString()}</td>
                       <td className={`px-4 py-3 text-sm ${payment.penaltyPaid > 0 ? 'font-medium text-red-700' : 'text-gray-400'}`}>₱{payment.penaltyPaid.toLocaleString()}</td>
                       <td className="px-4 py-3 text-sm text-gray-900">₱{payment.remainingBalance.toLocaleString()}</td>
-                      <td className="px-4 py-3 text-sm text-gray-600">{payment.recordedBy || '—'}</td>
+                      <td className="px-4 py-3 text-sm text-gray-600">{payment.recordedBy || '-'}</td>
                       <td className="px-4 py-3 text-right">
                         <button type="button" onClick={() => setPaymentReceipt(loanPaymentReceipt(payment))} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold text-green-700 hover:bg-green-50" aria-label={`Receipt of payment ${payment.id}`}>
                           <Receipt className="h-4 w-4" />Receipt

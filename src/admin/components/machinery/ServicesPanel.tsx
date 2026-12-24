@@ -65,7 +65,7 @@ export function ServicesPanel({ machinery, rentalRequests, operations = [] }: { 
     : <>{peso(service.feeAmount)}
       {isBagUnit(service.unit) && <span className="block text-xs font-normal text-gray-500">{bags(service.feeBags)}</span>}
       {service.computedFeeAmount !== null && <span className="block text-xs font-normal text-amber-700" title={service.feeOverrideReason ?? ''}>rate: {peso(service.computedFeeAmount)}</span>}</>;
-  const pesos = (service: MachineryService, value: number) => (paidInHunos(service) ? '—' : peso(value));
+  const pesos = (service: MachineryService, value: number) => (paidInHunos(service) ? '-' : peso(value));
   const operatorOf = (service: MachineryService) => service.operatorName && <span className="block text-xs text-gray-500">Operator: <span className="font-medium text-gray-700">{service.operatorName}</span></span>;
   const clientBadge = (service: MachineryService) => <span className={`ml-2 rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${service.clientCategory === 'member' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700'}`}>{service.clientCategory === 'member' ? 'M' : 'NM'}</span>;
   const actionsOf = (service: MachineryService) => (

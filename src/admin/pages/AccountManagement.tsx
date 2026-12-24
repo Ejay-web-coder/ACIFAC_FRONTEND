@@ -319,7 +319,7 @@ export function AccountManagement() {
       return `${account.position || 'No position yet'}, ${seen ? `active ${whenText(seen)}` : 'not signed in yet'}`;
     }
     if (account.role === 'VENDOR') return `${account.kadiwa_branch_name || 'No store'}, ${hasContact(account) ? `username ${account.username}` : 'no email or mobile'}`;
-    return `Member no. ${account.member_number || '—'}`;
+    return `Member no. ${account.member_number || '-'}`;
   };
   // Phones: a badge beside the name and a shorter second line, as in the app's other lists.
   const phoneBadge = (account: Account) => account.role === 'ADMIN'
@@ -329,7 +329,7 @@ export function AccountManagement() {
     const seen = lastSeenOf(account);
     if (account.role === 'ADMIN') return <span>{seen ? `Active ${whenText(seen)}` : 'Not signed in yet'}</span>;
     if (account.role === 'VENDOR') return <><span className="block">Username {account.username}</span>{!hasContact(account) && <span className="block font-semibold text-amber-700">No email or mobile yet</span>}</>;
-    return <span>Member no. {account.member_number || '—'}</span>;
+    return <span>Member no. {account.member_number || '-'}</span>;
   };
 
   // The account's main button, beside the name: full-width solid green on phones; on wide
@@ -495,7 +495,7 @@ export function AccountManagement() {
             <h4 className="text-sm font-bold text-gray-900">Sign-in</h4>
             <dl className="mt-2 divide-y divide-gray-100 sm:mt-3 sm:space-y-3 sm:divide-y-0">
               {account.role === 'MEMBER'
-                ? <Field label="Member no.">{account.member_number || '—'}</Field>
+                ? <Field label="Member no.">{account.member_number || '-'}</Field>
                 : <Field label="Username">{account.username}</Field>}
               {account.role === 'MEMBER' && <Field label="Signs in with"><span className="inline-flex items-center gap-1.5"><Mail className="h-3.5 w-3.5 text-gray-400" />/<Phone className="h-3.5 w-3.5 text-gray-400" />Email or mobile</span></Field>}
               {account.role === 'VENDOR' && <Field label="Store">{account.kadiwa_branch_name || <span className="font-normal text-gray-400">None</span>}</Field>}

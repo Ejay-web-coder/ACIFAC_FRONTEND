@@ -158,10 +158,10 @@ export function BagSalesPanel() {
         ))}
       </div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
-        <StatCard label={`Bags of ${goods} on hand`} value={stock ? bags(stock.onHand) : '—'} icon={Package} tone="dark" loading={!data} detail="Received less sold" />
-        <StatCard label="Received as hunos" value={stock ? bags(stock.received) : '—'} icon={Wheat} loading={!data} detail={`The hunos of each ${CROP_LABELS[filters.crop].toLowerCase()} harvest`} />
-        <StatCard label="Sold" value={stock ? bags(stock.sold) : '—'} icon={Coins} tone="soft" loading={!data} detail="All sales" />
-        <StatCard label="Still to collect" value={stock ? bags(stock.toCollect) : '—'} icon={Hourglass} tone="warning" loading={!data} detail="Older harvests with a peso fee not yet paid" />
+        <StatCard label={`Bags of ${goods} on hand`} value={stock ? bags(stock.onHand) : '-'} icon={Package} tone="dark" loading={!data} detail="Received less sold" />
+        <StatCard label="Received as hunos" value={stock ? bags(stock.received) : '-'} icon={Wheat} loading={!data} detail={`The hunos of each ${CROP_LABELS[filters.crop].toLowerCase()} harvest`} />
+        <StatCard label="Sold" value={stock ? bags(stock.sold) : '-'} icon={Coins} tone="soft" loading={!data} detail="All sales" />
+        <StatCard label="Still to collect" value={stock ? bags(stock.toCollect) : '-'} icon={Hourglass} tone="warning" loading={!data} detail="Older harvests with a peso fee not yet paid" />
       </div>
       {stock && stock.onHand < 0 && (
         <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
@@ -239,7 +239,7 @@ export function BagSalesPanel() {
                   <td className="whitespace-nowrap px-4 py-3 text-gray-700">{formatDate(sale.saleDate, true)}</td>
                   <td className="px-4 py-3 text-gray-700">{sale.buyer || <span className="text-gray-400">Not given</span>}{sale.notes && <span className="block text-xs text-gray-500">{sale.notes}</span>}</td>
                   <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-gray-700">{bags(sale.bags)}</td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-gray-700">{sale.kilograms != null ? kilos(sale.kilograms) : <span className="text-gray-400">—</span>}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-gray-700">{sale.kilograms != null ? kilos(sale.kilograms) : <span className="text-gray-400">-</span>}</td>
                   <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-gray-900">{peso(sale.amount)}</td>
                   <td className="whitespace-nowrap px-4 py-3 text-right"><div className="inline-flex gap-1">{actionsOf(sale)}</div></td>
                 </tr>

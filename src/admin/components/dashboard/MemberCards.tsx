@@ -47,9 +47,9 @@ export type ShareCapitalLevel = AdminDashboardData['shareCapitalLevels'][number]
 // is also named on the axis, so the color is not the only way to tell them apart.
 const SHARE_CAPITAL_BANDS: Record<ShareCapitalLevel['key'], { label: string; color: string }> = {
   below1k: { label: 'Below ₱1,000', color: '#dc2626' },
-  from1kTo5k: { label: '₱1,000–₱4,999', color: '#f97316' },
-  from5kTo15k: { label: '₱5,000–₱14,999', color: '#eab308' },
-  from15kTo20k: { label: '₱15,000–₱19,999', color: '#84cc16' },
+  from1kTo5k: { label: '₱1,000-₱4,999', color: '#f97316' },
+  from5kTo15k: { label: '₱5,000-₱14,999', color: '#eab308' },
+  from15kTo20k: { label: '₱15,000-₱19,999', color: '#84cc16' },
   maximum: { label: '₱20,000 and up', color: '#16a34a' },
 };
 const formatPercent = (value: number) => `${value.toLocaleString('en-PH', { maximumFractionDigits: 1 })}%`;

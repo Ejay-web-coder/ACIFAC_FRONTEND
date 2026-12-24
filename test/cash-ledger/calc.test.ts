@@ -89,7 +89,7 @@ describe('Cash Ledger OR# and CV#', () => {
   test('the next number and the gaps in the sequence', () => {
     expect(nextNumber(['768', '878', 'A-9', null])).toBe('879')
     expect(nextNumber([], '')).toBe('')
-    expect(numberGaps(['768', '769', '771', '775', '776', 'X1'])).toEqual({ first: 768, last: 776, missing: 4, ranges: ['770', '772–774'] })
+    expect(numberGaps(['768', '769', '771', '775', '776', 'X1'])).toEqual({ first: 768, last: 776, missing: 4, ranges: ['770', '772-774'] })
     expect(numberGaps([])).toMatchObject({ missing: 0, ranges: [] })
   })
 })

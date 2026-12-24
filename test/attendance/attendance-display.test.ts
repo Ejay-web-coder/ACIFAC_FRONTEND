@@ -5,7 +5,7 @@ describe('Attendance shown in the web application (formatClock, rateLabel, isAtt
   test('times are shown on a 12-hour clock', () => {
     expect(formatClock('08:30')).toBe('8:30 AM')
     expect(formatClock('13:05:00')).toBe('1:05 PM')
-    expect(timeRange('08:00', '12:00')).toBe('8:00 AM – 12:00 PM')
+    expect(timeRange('08:00', '12:00')).toBe('8:00 AM - 12:00 PM')
   })
 
   test('midnight and noon are 12, not 0', () => {

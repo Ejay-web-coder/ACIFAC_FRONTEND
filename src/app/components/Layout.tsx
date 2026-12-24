@@ -900,7 +900,7 @@ export function Layout({ userRole, setUserRole, setIsAuthenticated }: LayoutProp
                                 {log.action}
                               </span>
                             </td>
-                            <td className="max-w-[12rem] px-4 py-3 text-gray-600">{log.target ? <span className="line-clamp-2 break-words">{log.target}{log.targetMemberNumber && <span className="block text-xs text-gray-500">{log.targetMemberNumber}</span>}</span> : <span className="text-gray-400">—</span>}</td>
+                            <td className="max-w-[12rem] px-4 py-3 text-gray-600">{log.target ? <span className="line-clamp-2 break-words">{log.target}{log.targetMemberNumber && <span className="block text-xs text-gray-500">{log.targetMemberNumber}</span>}</span> : <span className="text-gray-400">-</span>}</td>
                             <td className="hidden max-w-[12rem] truncate px-4 py-3 text-gray-600 lg:table-cell">{log.resource}</td>
                             <td className="hidden whitespace-nowrap px-4 py-3 text-gray-500 lg:table-cell">{log.timestamp}</td>
                             <td className="hidden max-w-xs truncate px-4 py-3 text-gray-600 xl:table-cell" title={log.details}>{log.details}</td>

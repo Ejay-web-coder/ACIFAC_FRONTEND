@@ -171,8 +171,8 @@ function PoolCard({ kind, summary, onEditTotal }: { kind: DistributionKind; summ
       {!summary ? <div className="acf-skeleton mt-3 h-16" aria-hidden="true" /> : (
         <dl className="mt-3 space-y-1.5 text-sm">
           <div className="flex justify-between gap-3"><dt className="text-gray-600">Pool from the Cash Ledger ({summary.percent}% of overall income)</dt><dd className="font-bold tabular-nums text-gray-900">{peso(summary.systemPool)}</dd></div>
-          <div className="flex justify-between gap-3"><dt className="text-gray-600">{all}</dt><dd className="tabular-nums text-gray-900">{saved ? peso(saved.allMembersTotal) : '—'}</dd></div>
-          <div className="flex justify-between gap-3"><dt className="text-gray-600">Rate (pool ÷ total of all members)</dt><dd className="tabular-nums text-gray-900">{saved ? ratePercent(saved.rate) : '—'}</dd></div>
+          <div className="flex justify-between gap-3"><dt className="text-gray-600">{all}</dt><dd className="tabular-nums text-gray-900">{saved ? peso(saved.allMembersTotal) : '-'}</dd></div>
+          <div className="flex justify-between gap-3"><dt className="text-gray-600">Rate (pool ÷ total of all members)</dt><dd className="tabular-nums text-gray-900">{saved ? ratePercent(saved.rate) : '-'}</dd></div>
           <div className="flex justify-between gap-3 border-t border-gray-100 pt-1.5"><dt className="text-gray-600">Given to {summary.members} {summary.members === 1 ? 'member' : 'members'}</dt><dd className="font-semibold tabular-nums text-gray-900">{peso(summary.totalAmount)}</dd></div>
         </dl>
       )}

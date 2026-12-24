@@ -508,7 +508,7 @@ export function LoanApplicationModal({ title, initialMember = null, allowMemberL
             <div className="flex flex-wrap justify-center gap-x-10 gap-y-1 py-1" role="radiogroup" aria-label="Loan mode">
               {([['cash', 'Cash'], ['in-kind', 'In-Kind'], ['combination', 'Combination']] as const).map(([value, label]) => <label key={value} className={CHOICE}><input type="radio" name="loan-mode" className={BOX} checked={form.loanMode === value} onChange={() => { update('loanMode', value); clearError('rows'); clearError('cashAmount'); }} />{label}</label>)}
             </div>
-            <p className="mt-3 text-xs font-bold uppercase tracking-wide text-slate-800">* In-Kind Loan Details / Farm Inputs {!usesInputs && <span className="font-normal normal-case tracking-normal text-slate-500">— for In-Kind or Combination loans</span>}</p>
+            <p className="mt-3 text-xs font-bold uppercase tracking-wide text-slate-800">* In-Kind Loan Details / Farm Inputs {!usesInputs && <span className="font-normal normal-case tracking-normal text-slate-500">(for In-Kind or Combination loans)</span>}</p>
             <div className="mt-1 overflow-x-auto" data-error={errors.rows ? 'true' : undefined}>
               <table className={`w-full min-w-[40rem] border-collapse text-sm ${usesInputs ? '' : 'opacity-60'}`}>
                 <thead><tr className="bg-slate-100 text-left text-[11px] font-bold uppercase tracking-wide text-slate-700">{['Item', 'Description', 'Quantity', 'Unit', 'Unit Price', 'Total Amount'].map((heading) => <th key={heading} className="border border-slate-400 px-2 py-1.5">{heading}</th>)}</tr></thead>

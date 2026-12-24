@@ -19,8 +19,8 @@ export interface LoyaltyTier {
 /** Longest membership first, as the report lists them. */
 export const LOYALTY_TIERS: LoyaltyTier[] = [
   { key: '15', label: '15+ years', min: 15, award: '15-Year Loyalty Award' },
-  { key: '10', label: '10–14 years', min: 10, award: '10-Year Loyalty Award' },
-  { key: '5', label: '5–9 years', min: 5, award: '5-Year Loyalty Award' },
+  { key: '10', label: '10-14 years', min: 10, award: '10-Year Loyalty Award' },
+  { key: '5', label: '5-9 years', min: 5, award: '5-Year Loyalty Award' },
   { key: 'under', label: 'Under 5 years', min: 0, award: null },
 ];
 

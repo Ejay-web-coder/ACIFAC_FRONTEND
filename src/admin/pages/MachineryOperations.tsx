@@ -580,7 +580,7 @@ export function MachineryOperations({ userRole }: MachineryOperationsProps) {
                     <option value="">Select machinery</option>
                     {machinery.map(m => (
                       <option key={m.id} value={m.id} disabled={m.status === 'maintenance'}>
-                        {m.id} · {m.name}{m.pricingMode === 'per_day' ? ` — ₱${m.dailyFee.toLocaleString('en-PH')}/day` : ''}{m.status === 'maintenance' ? ' (maintenance)' : m.status === 'in-use' ? ' (in use)' : ''}
+                        {m.id} · {m.name}{m.pricingMode === 'per_day' ? `, ₱${m.dailyFee.toLocaleString('en-PH')}/day` : ''}{m.status === 'maintenance' ? ' (maintenance)' : m.status === 'in-use' ? ' (in use)' : ''}
                       </option>
                     ))}
                   </select>

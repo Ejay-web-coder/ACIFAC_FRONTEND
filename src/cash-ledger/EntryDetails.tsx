@@ -60,8 +60,8 @@ export function EntryDetails({ row }: { row: LedgerRow }) {
         <div className="space-y-1 text-xs text-gray-600">
           {entry.remarks && <p><span className="font-semibold text-gray-700">Remarks:</span> {entry.remarks}</p>}
           <p>Balance before: <span className="tabular-nums">{formatAmount(row.balanceBefore)}</span> · after: <span className="tabular-nums font-semibold">{formatAmount(row.balance)}</span></p>
-          <p>Entered by {entry.createdBy ?? '—'} on {formatDateTime(entry.createdAt)}{entry.importId ? ' (imported from Excel)' : ''}</p>
-          {entry.updatedAt !== entry.createdAt && <p>Last changed by {entry.updatedBy ?? '—'} on {formatDateTime(entry.updatedAt)}</p>}
+          <p>Entered by {entry.createdBy ?? 'unknown'} on {formatDateTime(entry.createdAt)}{entry.importId ? ' (imported from Excel)' : ''}</p>
+          {entry.updatedAt !== entry.createdAt && <p>Last changed by {entry.updatedBy ?? 'unknown'} on {formatDateTime(entry.updatedAt)}</p>}
           <div className="flex flex-wrap gap-2 pt-2">
             <button type="button" onClick={() => setEditing(true)} disabled={closed} className={smallButton}><Pencil className="h-3.5 w-3.5" />Edit</button>
             <button type="button" onClick={() => void remove()} disabled={closed || busy} className={`${smallButton} text-red-700`}><Trash2 className="h-3.5 w-3.5" />Delete</button>
@@ -74,11 +74,11 @@ export function EntryDetails({ row }: { row: LedgerRow }) {
         <ol className="space-y-2 border-t border-gray-200 pt-3 text-xs text-gray-700">
           {history.events.map((event) => (
             <li key={event.id}>
-              <span className="font-semibold">{ACTIONS[event.action] ?? event.action}</span> by {event.userName ?? '—'} on {formatDateTime(event.createdAt)}
+              <span className="font-semibold">{ACTIONS[event.action] ?? event.action}</span> by {event.userName ?? 'unknown'} on {formatDateTime(event.createdAt)}
               {event.action === 'UPDATED' && <ChangeList before={event.oldValues} after={event.newValues} />}
             </li>
           ))}
-          {history.imported && <li><span className="font-semibold">Imported</span> from {history.imported.fileName ?? 'Excel'} by {history.imported.importedBy ?? '—'} on {formatDateTime(history.imported.importedAt)}</li>}
+          {history.imported && <li><span className="font-semibold">Imported</span> from {history.imported.fileName ?? 'Excel'} by {history.imported.importedBy ?? 'unknown'} on {formatDateTime(history.imported.importedAt)}</li>}
           {!history.events.length && !history.imported && <li>No history.</li>}
         </ol>
       )}
@@ -94,7 +94,7 @@ function ChangeList({ before, after }: { before: Record<string, unknown> | null;
   const lines = (values: Record<string, unknown>) => ((values.lines as Array<{ category: string; amount: string }> | undefined) ?? []).map((line) => `${line.category} ${formatAmount(centsOf(line.amount))}`).join(', ');
   const changes = Object.keys(FIELD_LABELS)
     .filter((key) => String(before[key] ?? '') !== String(after[key] ?? ''))
-    .map((key) => `${FIELD_LABELS[key]}: ${String(before[key] ?? '—')} → ${String(after[key] ?? '—')}`);
-  if (lines(before) !== lines(after)) changes.push(`Lines: ${lines(before) || '—'} → ${lines(after) || '—'}`);
+    .map((key) => `${FIELD_LABELS[key]}: ${String(before[key] ?? '(blank)')} → ${String(after[key] ?? '(blank)')}`);
+  if (lines(before) !== lines(after)) changes.push(`Lines: ${lines(before) || '(blank)'} → ${lines(after) || '(blank)'}`);
   return changes.length ? <ul className="ml-4 list-disc text-gray-600">{changes.map((change) => <li key={change}>{change}</li>)}</ul> : null;
 }

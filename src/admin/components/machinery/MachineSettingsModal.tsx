@@ -181,7 +181,7 @@ export function MachineSettingsModal({ machine, machinery, onClose, onChanged }:
                   {rate.season && <span className="block text-xs font-normal text-gray-500">{SEASON_LABELS[rate.season]}</span>}</td>
                 <td className="whitespace-nowrap px-3 py-2 tabular-nums">{rateLabel(rate.unit, rate.memberRate)}</td>
                 <td className="whitespace-nowrap px-3 py-2 tabular-nums">{rateLabel(rate.unit, rate.nonMemberRate)}</td>
-                <td className="whitespace-nowrap px-3 py-2 text-gray-600">{formatDate(rate.effectiveFrom, true)} – {rate.effectiveTo ? formatDate(rate.effectiveTo, true) : 'onwards'}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-gray-600">{formatDate(rate.effectiveFrom, true)} - {rate.effectiveTo ? formatDate(rate.effectiveTo, true) : 'onwards'}</td>
                 <td className="px-3 py-2 text-right tabular-nums text-gray-600">{rate.servicesUsingRate}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-right">
                   <button type="button" onClick={() => void endRate(rate)} className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-800" aria-label={`Set end date of ${rateName(rate)} rate`} title="Set end date"><CalendarX className="h-4 w-4" /></button>

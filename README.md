@@ -15,14 +15,14 @@ npm run build
 
 ## Structure
 
-* `src/lib/api.ts` — the single HTTP client (session cookie + `X-Requested-With` CSRF header).
-* `src/lib/liveUpdates.ts` — `useLiveRefresh(tables, callback)`: re-fetches when the server reports a
+* `src/lib/api.ts`: the single HTTP client (session cookie + `X-Requested-With` CSRF header).
+* `src/lib/liveUpdates.ts`: `useLiveRefresh(tables, callback)` re-fetches when the server reports a
   change (Server-Sent Events from `/api/events`), replacing polling.
-* `src/app/services/authApi.ts`, `src/admin/services/*` — typed API functions.
-* `src/utils/dateTime.ts` — every date is shown in Asia/Manila; date-only values (`YYYY-MM-DD`)
+* `src/app/services/authApi.ts`, `src/admin/services/*`: typed API functions.
+* `src/utils/dateTime.ts`: every date is shown in Asia/Manila; date-only values (`YYYY-MM-DD`)
   are never shifted by time zones.
 
-## Deployment (Vercel — the `acifac_system` Vercel project)
+## Deployment (Vercel, the `acifac_system` Vercel project)
 
 1. Vercel → project **acifac_system** → Settings → Git: connect this repository
    (`Ejay-web-coder/ACIFAC_FRONTEND`). It is currently linked to a different starter repository.

@@ -211,7 +211,7 @@ export function Pagination({ page, totalPages, total, pageSize, onPageChange, on
   return (
     <nav aria-label={`${label} pages`} className={`flex flex-col gap-3 border-t border-gray-100 px-4 py-3 text-sm text-gray-600 sm:flex-row sm:items-center sm:justify-between ${className}`}>
       <div className="flex flex-wrap items-center gap-3">
-        <span>Showing <span className="font-semibold text-gray-900">{first}–{last}</span> of <span className="font-semibold text-gray-900">{total}</span> {label}</span>
+        <span>Showing <span className="font-semibold text-gray-900">{first}-{last}</span> of <span className="font-semibold text-gray-900">{total}</span> {label}</span>
         {onPageSizeChange && (
           <label className="flex items-center gap-1.5 text-xs text-gray-500">Rows
             <select value={pageSize} onChange={(event) => onPageSizeChange(Number(event.target.value))} className="rounded-md border border-gray-300 bg-white px-1.5 py-1 text-xs text-gray-700">

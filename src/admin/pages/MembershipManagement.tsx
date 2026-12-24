@@ -810,7 +810,7 @@ export function MembershipManagement({ userRole }: MembershipManagementProps) {
         <MemberFormModal
           key={editingMember.id}
           mode="edit"
-          title={`Edit Member — ${editingMember.memberId}`}
+          title={`Edit Member: ${editingMember.memberId}`}
           initial={editDraft}
           saved={editFiles}
           onClose={() => { setShowEditModal(false); setEditingMember(null); }}

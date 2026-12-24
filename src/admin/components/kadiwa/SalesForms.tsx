@@ -26,7 +26,7 @@ const INPUT = `${FIELD} w-full px-2.5`;
 /** 0.75 -> "0.75", 34.46666 -> "34.4667" */
 export const formatQuantity = (value: number | null) => (value === null ? '' : Number(value.toFixed(4)).toLocaleString('en-PH', { maximumFractionDigits: 4 }));
 export const plainAmount = (value: number) => value.toLocaleString('en-PH', { minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 });
-export const formatPrice = (line: Pick<KadiwaSalesLine, 'price' | 'priceMax'>) => (line.price === null ? '' : line.priceMax !== null ? `${plainAmount(line.price)} – ${plainAmount(line.priceMax)}` : plainAmount(line.price));
+export const formatPrice = (line: Pick<KadiwaSalesLine, 'price' | 'priceMax'>) => (line.price === null ? '' : line.priceMax !== null ? `${plainAmount(line.price)} - ${plainAmount(line.priceMax)}` : plainAmount(line.price));
 /** "2026-09-01" -> "SEPTEMBER 1, 2026", as the form writes its date. */
 const formDate = (value: string) => formatDate(value).toUpperCase();
 // "5 goods", "3 store items", "2 goods · 1 store item"; sales saved before goods were itemized count their lines.
@@ -306,7 +306,7 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
                   <select value={branchId} onChange={(event) => { setBranchId(Number(event.target.value)); setError(''); }} className={`${INPUT} mt-1 font-normal`}>
                     {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
                   </select>
-                ) : <span className={`${INPUT} mt-1 block truncate bg-gray-50 font-normal text-gray-900`}>{branchName || '—'}</span>}
+                ) : <span className={`${INPUT} mt-1 block truncate bg-gray-50 font-normal text-gray-900`}>{branchName || '-'}</span>}
               </label>
               <label className="text-xs font-semibold text-gray-700">Date
                 <input type="date" value={saleDate} max={today} onChange={(event) => { setSaleDate(event.target.value); setError(''); }} className={`${INPUT} mt-1 font-normal`} />
@@ -593,7 +593,7 @@ function StoreItemsTable({ items }: { items: StoreItemTotal[] }) {
   const net = (item: StoreItemTotal) => (item.cost === null ? null : Math.round((item.amount - item.cost) * 100) / 100);
   const netText = (value: number | null) => (value === null ? '' : `${value < 0 ? '−' : ''}${plainAmount(Math.abs(value))}`);
   const netClass = (value: number | null) => (value === null ? 'text-gray-400' : value < 0 ? 'text-red-700' : 'text-green-700');
-  const price = (item: StoreItemTotal) => (item.priceMin === item.priceMax ? plainAmount(item.priceMin) : `${plainAmount(item.priceMin)} – ${plainAmount(item.priceMax)}`);
+  const price = (item: StoreItemTotal) => (item.priceMin === item.priceMax ? plainAmount(item.priceMin) : `${plainAmount(item.priceMin)} - ${plainAmount(item.priceMax)}`);
   return (
     <>
     {/* Phone: one line per product, the amount always in view */}

@@ -407,7 +407,7 @@ function MemberSavingsModal({ member, refreshKey, onChanged, onClose }: { member
                               <td className="whitespace-nowrap px-4 py-2.5 text-right text-sm tabular-nums text-gray-900">{peso(entry.balance)}</td>
                               <td className="px-4 py-2.5 text-sm text-gray-600">{entry.paymentMethod}</td>
                               <td className="px-4 py-2.5 text-sm text-gray-600">{entry.reference}{entry.notes && <span className="block text-xs text-gray-400">{entry.notes}</span>}</td>
-                              <td className="px-4 py-2.5 text-sm text-gray-600">{entry.recordedBy || '—'}</td>
+                              <td className="px-4 py-2.5 text-sm text-gray-600">{entry.recordedBy || '-'}</td>
                               <td className="px-4 py-2.5 text-right"><button type="button" onClick={() => setReceipt(savingsReceipt(member, entry))} className="text-sm font-semibold text-green-700 hover:text-green-900">Receipt</button></td>
                             </tr>
                           ))}

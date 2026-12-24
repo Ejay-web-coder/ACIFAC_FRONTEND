@@ -48,7 +48,7 @@ function YearBook({ figures, isCurrent }: { figures: YearFigures; isCurrent: boo
       ]} total={['Total', peso(netIncome.total)]} />
       <Lines title="Overall Income (Cash Ledger)" rows={overallIncome.exists
         ? [['Receipts', peso(overallIncome.receipts)], ['Disbursements', peso(overallIncome.disbursements)]]
-        : [['The Cash Ledger has no such year', '—']]}
+        : [['The Cash Ledger has no such year', '-']]}
         total={overallIncome.exists ? ['Receipts - disbursements', peso(overallIncome.net)] : undefined} />
       <Lines title="Kadiwa Store" rows={[
         ['Sales recorded', count(kadiwa.sales)], ['Gross sales', peso(kadiwa.gross)], ['Cost of goods', peso(kadiwa.costOfGoods)], ['Expenses', peso(kadiwa.expenses)],
@@ -176,7 +176,7 @@ export function AnnualBookSettings() {
               <tr key={row.year} className={row.year === openYear ? 'bg-green-50/60' : ''}>
                 <td className="whitespace-nowrap px-4 py-3 font-semibold text-gray-900">{row.year}{row.year === thisYear && <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-800">This year</span>}</td>
                 <td className="px-4 py-3 text-right tabular-nums">{peso(row.netIncome)}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{row.overallIncome === null ? <span className="text-gray-400">—</span> : peso(row.overallIncome)}</td>
+                <td className="px-4 py-3 text-right tabular-nums">{row.overallIncome === null ? <span className="text-gray-400">-</span> : peso(row.overallIncome)}</td>
                 <td className="px-4 py-3 text-right tabular-nums">{peso(row.kadiwaNetSales)}</td>
                 <td className="px-4 py-3 text-right tabular-nums">{peso(row.loanCollected)}</td>
                 <td className="px-4 py-3 text-xs text-gray-600">{row.year === thisYear ? `In progress; saved by itself on January 1, ${thisYear + 1}` : savedNote(row)}</td>

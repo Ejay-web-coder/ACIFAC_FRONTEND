@@ -281,7 +281,7 @@ export function ImportPanel() {
 
             {plan.skipped.length > 0 && (
               <Block title={`Rows left out (${plan.skipped.length})`} tone="info">
-                <ul className="list-disc space-y-0.5 pl-5 text-sm text-gray-600">{plan.skipped.map((item) => <li key={item.sheetRow}>Row {item.sheetRow}: {item.text} — {item.reason}</li>)}</ul>
+                <ul className="list-disc space-y-0.5 pl-5 text-sm text-gray-600">{plan.skipped.map((item) => <li key={item.sheetRow}>Row {item.sheetRow}: {item.text} ({item.reason})</li>)}</ul>
               </Block>
             )}
 
@@ -301,9 +301,9 @@ export function ImportPanel() {
                 <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
                   <span>
                     <span className="font-medium text-gray-900">{item.fileName ?? 'Excel file'}</span>
-                    <span className="text-gray-500"> · {item.entryCount} entries · {formatDateTime(item.importedAt)} by {item.importedBy ?? '—'}</span>
+                    <span className="text-gray-500"> · {item.entryCount} entries · {formatDateTime(item.importedAt)} by {item.importedBy ?? 'unknown'}</span>
                     {item.undoneAt
-                      ? <span className="text-gray-500"> · undone {formatDateTime(item.undoneAt)} by {item.undoneBy ?? '—'}</span>
+                      ? <span className="text-gray-500"> · undone {formatDateTime(item.undoneAt)} by {item.undoneBy ?? 'unknown'}</span>
                       : item.editedCount > 0 && <span className="text-amber-700"> · {item.editedCount} changed since</span>}
                   </span>
                   {!item.undoneAt && <button type="button" onClick={() => void undo(item)} disabled={year.isClosed} className={`${smallButton} text-red-700`}><RotateCcw className="h-3.5 w-3.5" />Undo import</button>}

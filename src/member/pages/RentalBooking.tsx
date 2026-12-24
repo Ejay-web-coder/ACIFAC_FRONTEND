@@ -20,14 +20,14 @@ const feeBasis = (machine: Machinery) => isHarvester(machine) ? 'in bags of the 
 // "Magpa schedule sa manager 1-week bago araw ng harvest."
 const HARVESTER_NOTICE_DAYS = 7;
 // Days as the cooperative counts them: end date - start date, at least one.
-// "Oct 8–10", "Sep 30 – Oct 2" (and the year after it): one short range for the request list.
+// "Oct 8-10", "Sep 30 - Oct 2" (and the year after it): one short range for the request list.
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 function dateRange(start: string, end: string) {
 	const [y1, m1, d1] = start.split('-').map(Number);
 	const [y2, m2, d2] = end.split('-').map(Number);
-	const range = y1 !== y2 ? `${MONTHS[m1 - 1]} ${d1}, ${y1} – ${MONTHS[m2 - 1]} ${d2}`
-		: m1 === m2 ? (d1 === d2 ? `${MONTHS[m1 - 1]} ${d1}` : `${MONTHS[m1 - 1]} ${d1}–${d2}`)
-		: `${MONTHS[m1 - 1]} ${d1} – ${MONTHS[m2 - 1]} ${d2}`;
+	const range = y1 !== y2 ? `${MONTHS[m1 - 1]} ${d1}, ${y1} - ${MONTHS[m2 - 1]} ${d2}`
+		: m1 === m2 ? (d1 === d2 ? `${MONTHS[m1 - 1]} ${d1}` : `${MONTHS[m1 - 1]} ${d1}-${d2}`)
+		: `${MONTHS[m1 - 1]} ${d1} - ${MONTHS[m2 - 1]} ${d2}`;
 	return { range, year: y2 };
 }
 const wholePeso = (value: number) => `₱${value.toLocaleString('en-PH', { maximumFractionDigits: 2 })}`;

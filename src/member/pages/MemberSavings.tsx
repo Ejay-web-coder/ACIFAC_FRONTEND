@@ -103,9 +103,9 @@ export function MemberSavings() {
                         <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${entry.withdrawal ? 'bg-amber-50 text-amber-800 ring-amber-200' : 'bg-green-50 text-green-800 ring-green-200'}`}>{entry.withdrawal ? 'Withdrawal' : 'Deposit'}</span></td>
                         <td className={`whitespace-nowrap px-4 py-3 font-semibold tabular-nums ${entry.withdrawal ? 'text-amber-700' : 'text-green-700'}`}>{entry.withdrawal ? '-' : '+'}{formatPeso(entry.amount)}</td>
                         <td className="whitespace-nowrap px-4 py-3 tabular-nums text-gray-900">{formatPeso(entry.balance)}</td>
-                        <td className="px-4 py-3 text-gray-600">{entry.paymentMethod || '—'}</td>
-                        <td className="px-4 py-3 text-gray-600">{entry.reference || '—'}</td>
-                        <td className="max-w-xs px-4 py-3 text-gray-600">{entry.notes || '—'}</td>
+                        <td className="px-4 py-3 text-gray-600">{entry.paymentMethod || '-'}</td>
+                        <td className="px-4 py-3 text-gray-600">{entry.reference || '-'}</td>
+                        <td className="max-w-xs px-4 py-3 text-gray-600">{entry.notes || '-'}</td>
                       </tr>
                     ))}
                   </tbody>

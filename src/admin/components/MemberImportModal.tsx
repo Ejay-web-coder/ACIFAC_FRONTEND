@@ -254,7 +254,7 @@ export function MemberImportModal({ onClose, onImported }: { onClose: () => void
                     {results.map((result, index) => (
                       <tr key={`${result.row}-${index}`} className="border-t border-slate-100">
                         <td className="px-3 py-2 text-slate-500">{result.row || ''}</td>
-                        <td className="px-3 py-2">{result.success ? <span className="font-medium text-green-700">Imported{result.name ? ` — ${result.name}` : ''}</span> : <span className="font-medium text-red-600">Not imported</span>}</td>
+                        <td className="px-3 py-2">{result.success ? <span className="font-medium text-green-700">Imported{result.name ? `: ${result.name}` : ''}</span> : <span className="font-medium text-red-600">Not imported</span>}</td>
                         <td className="px-3 py-2">{result.success ? <span className="font-semibold text-slate-900">{result.memberNumber}</span> : <span className="text-red-600">{result.errors?.join(' ')}</span>}</td>
                       </tr>
                     ))}

@@ -165,7 +165,7 @@ export function nextNumber(values: Array<string | null | undefined>, fallback = 
 
 /**
  * Gaps in a number sequence between its lowest and highest all-digit numbers:
- * the missing numbers, shown as "795" or "810–812". Numbers with letters are left out.
+ * the missing numbers, shown as "795" or "810-812". Numbers with letters are left out.
  */
 export function numberGaps(values: Array<string | null | undefined>): { first: number | null; last: number | null; missing: number; ranges: string[] } {
   const numbers = [...new Set(values.filter(isDigits).map((value) => Number(value.trim())))].sort((a, b) => a - b);
@@ -177,7 +177,7 @@ export function numberGaps(values: Array<string | null | undefined>): { first: n
     const to = numbers[index] - 1;
     if (from > to) continue;
     missing += to - from + 1;
-    ranges.push(from === to ? String(from) : `${from}–${to}`);
+    ranges.push(from === to ? String(from) : `${from}-${to}`);
   }
   return { first: numbers[0], last: numbers[numbers.length - 1], missing, ranges };
 }

@@ -141,7 +141,7 @@ export function Dues() {
                     <button type="button" onClick={() => setOpen({ id: row.memberId, name: row.name, memberNumber: row.memberNumber })} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-gray-50">
                       <div className="min-w-0">
                         <p className="truncate font-semibold text-gray-900">{row.name}</p>
-                        <p className="text-xs text-gray-500">{row.memberNumber || '—'}{row.memberStatus === 'archived' ? ' · terminated' : ''}</p>
+                        <p className="text-xs text-gray-500">{row.memberNumber || '-'}{row.memberStatus === 'archived' ? ' · terminated' : ''}</p>
                         {row.unpaid > 0 && <p className="mt-0.5 text-xs text-gray-500">Oldest from {formatDate(row.oldestUnpaid)}</p>}
                         {row.unpaid > 0 && (
                           <p className="mt-0.5 text-xs text-gray-600">
@@ -169,11 +169,11 @@ export function Dues() {
                   <tbody className="divide-y divide-gray-100">
                     {rows.map((row) => (
                       <tr key={row.memberId} className="hover:bg-gray-50">
-                        <td className="px-4 py-3"><p className="font-medium text-gray-900">{row.name}</p><p className="text-xs text-gray-500">{row.memberNumber || '—'}{row.memberStatus === 'archived' ? ' · terminated' : ''}</p></td>
+                        <td className="px-4 py-3"><p className="font-medium text-gray-900">{row.name}</p><p className="text-xs text-gray-500">{row.memberNumber || '-'}{row.memberStatus === 'archived' ? ' · terminated' : ''}</p></td>
                         {[row.unpaidSavings, row.unpaidMeetingFines, row.unpaidAssemblyFines, row.unpaidFees].map((value, index) => <td key={index} className={`whitespace-nowrap px-4 py-3 tabular-nums ${value ? 'text-gray-900' : 'text-gray-400'}`}>{formatPeso(value)}</td>)}
                         <td className={`whitespace-nowrap px-4 py-3 font-bold tabular-nums ${row.unpaid > 0 ? 'text-amber-700' : 'text-green-700'}`}>{formatPeso(row.unpaid)}</td>
                         <td className="whitespace-nowrap px-4 py-3 tabular-nums text-gray-700">{formatPeso(row.paid)}</td>
-                        <td className="whitespace-nowrap px-4 py-3 text-gray-600">{row.oldestUnpaid ? formatDate(row.oldestUnpaid) : '—'}</td>
+                        <td className="whitespace-nowrap px-4 py-3 text-gray-600">{row.oldestUnpaid ? formatDate(row.oldestUnpaid) : '-'}</td>
                         <td className="px-4 py-3 text-right">
                           <button type="button" onClick={() => setOpen({ id: row.memberId, name: row.name, memberNumber: row.memberNumber })} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-green-600 px-3 text-sm font-semibold text-green-700 hover:bg-green-50">
                             {row.unpaid > 0 ? 'Collect' : 'Open'}<ChevronRight className="h-4 w-4" />
@@ -356,7 +356,7 @@ function MemberDuesModal({ member, refreshKey, onChanged, onClose }: { member: {
           <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-green-600">Dues</p>
             <h2 id="member-dues-title" className="truncate text-lg font-bold text-gray-900">{member.name}</h2>
-            <p className="text-sm text-gray-500">Member ID: {member.memberNumber || '—'}</p>
+            <p className="text-sm text-gray-500">Member ID: {member.memberNumber || '-'}</p>
           </div>
           <button type="button" onClick={onClose} disabled={busy} className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-600" aria-label="Close"><X className="h-5 w-5" /></button>
         </div>

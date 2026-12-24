@@ -348,7 +348,7 @@ export function formatClock(value: string | null | undefined) {
   return `${hours % 12 || 12}:${match[2]} ${hours < 12 ? 'AM' : 'PM'}`;
 }
 
-export const timeRange = (start: string, end: string) => `${formatClock(start)} – ${formatClock(end)}`;
+export const timeRange = (start: string, end: string) => `${formatClock(start)} - ${formatClock(end)}`;
 
 /** "66.7%", or "N/A" when there was no eligible completed activity. */
 export const rateLabel = (rate: number | null | undefined) => (rate === null || rate === undefined ? 'N/A' : `${rate}%`);

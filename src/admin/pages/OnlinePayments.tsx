@@ -203,7 +203,7 @@ function ReviewModal({ row, channel, onClose, onChanged }: { row: PaymentSubmiss
                     <tr key={label}>
                       <th scope="row" className="px-3 py-2 text-left font-medium text-gray-600">{label}</th>
                       <td className="px-3 py-2 tabular-nums text-gray-900">{reported}</td>
-                      <td className="px-3 py-2 tabular-nums text-gray-900">{read || <span className="text-gray-400">{reading?.error ? 'not read' : '—'}</span>}</td>
+                      <td className="px-3 py-2 tabular-nums text-gray-900">{read || <span className="text-gray-400">{reading?.error ? 'not read' : '-'}</span>}</td>
                     </tr>
                   ))}
                 </tbody>

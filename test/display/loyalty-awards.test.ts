@@ -11,7 +11,7 @@ describe('Loyalty awards (loyaltyTiers)', () => {
     expect([0, 4, 5, 9, 10, 14, 15, 32].map((years) => tierOf(years).key)).toEqual(['under', 'under', '5', '5', '10', '10', '15', '15'])
     const groups = groupByTier([member(1, 22), member(2, 3), member(3, 10), member(4, 5), member(5, 16)])
     expect(groups.map(({ tier, members }) => [tier.label, members.map((m) => m.id)])).toEqual([
-      ['15+ years', [1, 5]], ['10–14 years', [3]], ['5–9 years', [4]], ['Under 5 years', [2]],
+      ['15+ years', [1, 5]], ['10-14 years', [3]], ['5-9 years', [4]], ['Under 5 years', [2]],
     ])
     expect(groups.map(({ tier }) => tier.award)).toEqual(['15-Year Loyalty Award', '10-Year Loyalty Award', '5-Year Loyalty Award', null])
   })
