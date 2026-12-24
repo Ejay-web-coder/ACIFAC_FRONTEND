@@ -1239,8 +1239,12 @@ export interface KadiwaBranch {
   address: string;
   /** closed: kept with its records, but takes no new sales or products. */
   status: 'active' | 'closed';
-  /** The branch's capital (puhunan) as the office typed it in; 0 until entered. */
+  /** The branch's capital (puhunan): cash given to the store out of the cooperative's capital; 0 when none (or returned). */
   capital: number;
+  /** The day the puhunan was given (YYYY-MM-DD); null without one. */
+  capitalSince: string | null;
+  /** The puhunan + the net sales of the branch's sales from that day; 0 without a puhunan. */
+  capitalBalance: number;
   createdAt: string;
   products: number;
   vendors: number;
@@ -1248,12 +1252,17 @@ export interface KadiwaBranch {
 /** all: every branch together. */
 export type KadiwaBranchFilter = number | 'all';
 
-const mapBranch = (branch: KadiwaBranch): KadiwaBranch => ({ ...branch, capital: toNumber(branch.capital) });
+const mapBranch = (branch: KadiwaBranch): KadiwaBranch => ({ ...branch, capital: toNumber(branch.capital), capitalSince: branch.capitalSince ?? null, capitalBalance: toNumber(branch.capitalBalance) });
 export const fetchKadiwaBranches = () => apiGet<{ branches: KadiwaBranch[] }>('/api/kadiwa/branches').then((data) => ({ ...data, branches: data.branches.map(mapBranch) }));
 export const createKadiwaBranch = (payload: { name: string; address: string }) => apiPost<{ branch: KadiwaBranch }>('/api/kadiwa/branches', payload).then((data) => ({ ...data, branch: mapBranch(data.branch) }));
 export const updateKadiwaBranch = (id: number, payload: { name: string; address: string; status: KadiwaBranch['status'] }) => apiPatch<{ branch: KadiwaBranch }>(`/api/kadiwa/branches/${id}`, payload).then((data) => ({ ...data, branch: mapBranch(data.branch) }));
-/** The branch's capital (puhunan) in pesos, e.g. "50000" or "50000.50"; 0 clears it. */
-export const updateKadiwaBranchCapital = (id: number, capital: string) => apiPatch<{ branch: KadiwaBranch }>(`/api/kadiwa/branches/${id}/capital`, { capital }).then((data) => ({ ...data, branch: mapBranch(data.branch) }));
+/**
+ * The branch's capital (puhunan) in pesos, e.g. "50000" or "50000.50"; 0 clears it.
+ * givenOn (YYYY-MM-DD): the day it was given; left out, a new puhunan is given today and a changed one keeps its day.
+ */
+export const updateKadiwaBranchCapital = (id: number, capital: string, givenOn?: string) => apiPatch<{ branch: KadiwaBranch }>(`/api/kadiwa/branches/${id}/capital`, { capital, ...(givenOn ? { givenOn } : {}) }).then((data) => ({ ...data, branch: mapBranch(data.branch) }));
+/** The store gives its whole puhunan back to the cooperative's capital: it becomes 0. */
+export const returnKadiwaBranchCapital = (id: number) => apiPost<{ branch: KadiwaBranch; returned: string }>(`/api/kadiwa/branches/${id}/capital/return`, {}).then((data) => ({ ...data, branch: mapBranch(data.branch), returned: toNumber(data.returned) }));
 
 /** A product as typed in the add sheet or the edit form. */
 export interface KadiwaInventoryInput {
@@ -1274,6 +1283,8 @@ export interface KadiwaSummary {
   totalNetSales: number; inventoryValue: number; lowStockItems: number;
   /** The capital (puhunan) of the branch shown, or of every branch added up. */
   capital: number;
+  /** Its running balance: the puhunan + the net sales from the day it was given (the branch's, or every branch's added up). */
+  capitalBalance: number;
   /** Products saved before cost prices were required that still have none. */
   missingCostItems: number;
 }

@@ -26,6 +26,7 @@ const CAPITAL_PARTS: Record<string, { text: string; href?: string; module?: stri
   loans: { text: 'Loan payments collected less the loans released: below zero while money lent out is still to be collected.', href: '/admin/loans', module: 'Loans & Payments', icon: PhilippinePeso },
   machinery: { text: 'Rental and service fees collected, harvest bags sold and other machinery income, less machinery expenses.', href: '/admin/machinery', module: 'Machinery Operations', icon: Tractor },
   kadiwa: { text: 'Net sales: sales less the expenses entered with each sale.', href: '/admin/kadiwa', module: 'Kadiwa Store', icon: Store },
+  kadiwaCapital: { text: 'The capital (puhunan) given to the Kadiwa store branches: out of the cooperative until the store returns it (Store Capital > Return capital).', href: '/admin/kadiwa', module: 'Kadiwa Store', icon: Store },
 };
 
 // Where the net income comes from.

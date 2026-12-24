@@ -92,6 +92,7 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
   const lowStockItems = summary?.lowStockItems ?? inventory.filter(item => item.stock <= item.reorderLevel).length;
   const inventoryValue = summary?.inventoryValue ?? 0;
   const capital = summary?.capital ?? 0;
+  const capitalBalance = summary?.capitalBalance ?? capital;
 
   const canEdit = userRole === 'admin';
   // New sales and products go to the branch shown, or (all branches) to an open branch chosen in the form.
@@ -244,19 +245,20 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
 
       {canEdit && <VendorSalesReview sales={pendingSales} onReviewed={loadData} />}
 
-      {/* The store's capital (puhunan), as the office typed it in; it opens the window to change it. */}
+      {/* The store's capital (puhunan): its running balance (puhunan + net sales since it was given);
+          it opens the window to change or return it. */}
       {/* Today: what was sold, what it cost and what is left. Each card opens today's sales to check them. */}
       {/* Purchase cost (what the products sold cost the store) and expenses (transport, ice, bags…) are kept apart. */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">
         {[
           {
-            label: 'Store Capital', value: peso(capital), icon: Coins, tone: 'plain',
+            label: 'Store Capital', value: peso(capitalBalance), icon: Coins, tone: capitalBalance < 0 ? 'loss' : 'plain',
             detail: shownBranch
-              ? `${capital > 0 ? `puhunan of ${shownBranch.name}` : 'puhunan not entered yet'}${canEdit ? ' · tap to change' : ''}`
-              : 'puhunan of every branch added up',
+              ? `${capital > 0 ? `balance of the ${peso(capital)} puhunan` : 'puhunan not entered yet'}${canEdit ? ' · tap to change' : ''}`
+              : `balance of every branch's puhunan (${peso(capital)})`,
             // One branch shown, administrators: its window; all branches together: nothing to open.
             onClick: canEdit && shownBranch ? () => setShowCapital(true) : undefined,
-            hint: canEdit && shownBranch ? 'Change the capital' : '',
+            hint: canEdit && shownBranch ? 'Change or return the capital' : '',
           },
           { label: "Today's Sales", value: String(todaySales), detail: todaySales === 1 ? 'sale recorded' : 'sales recorded', icon: ShoppingCart, tone: 'plain', onClick: openTodaysSales, hint: "View today's sales" },
           { label: "Today's Total Cash", value: peso(todayRevenue), detail: 'cash received for goods sold', icon: Wallet, tone: 'dark', onClick: openTodaysSales, hint: "View today's sales" },
