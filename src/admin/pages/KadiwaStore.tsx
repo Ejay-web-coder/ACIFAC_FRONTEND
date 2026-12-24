@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Coins, Search, Plus, Receipt, Send, ShoppingCart, Package, Pencil, Store, Trash2, TrendingUp, Wallet } from 'lucide-react';
+import { AlertTriangle, Carrot, Coins, Search, Plus, Receipt, Send, ShoppingBasket, ShoppingCart, Package, Pencil, Store, Trash2, TrendingUp, Users, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { UserRole } from '../../app/App';
-import { fetchKadiwaData, restockKadiwaInventory, type KadiwaBranch, type KadiwaBranchFilter, type KadiwaGood, type KadiwaInventoryItem, type KadiwaSale, type KadiwaSummary } from '../../app/services/authApi';
+import { fetchKadiwaData, restockKadiwaInventory, type KadiwaBranch, type KadiwaBranchFilter, type KadiwaGood, type KadiwaInventoryItem, type KadiwaInventoryKind, type KadiwaSale, type KadiwaSummary } from '../../app/services/authApi';
 import { BranchesModal } from '../components/kadiwa/BranchesModal';
 import { CapitalModal } from '../components/kadiwa/CapitalModal';
 import { SendToBranchModal } from '../components/kadiwa/SendToBranchModal';
-import { AddInventorySheet, DeleteInventoryItem, EditInventoryItem, lineValue, peso, productLabel, sizeLabel, unitProfit } from '../components/kadiwa/InventoryForms';
+import { AddInventorySheet, DeleteInventoryItem, EditInventoryItem, kindLabel, lineValue, peso, productLabel, sizeLabel, unitProfit } from '../components/kadiwa/InventoryForms';
 import { NewSaleSheet, SalesHistory, type SalesPeriod } from '../components/kadiwa/SalesForms';
 import { VendorSalesReview } from '../components/kadiwa/VendorSalesReview';
+import { KadiwaMemberPoints } from '../components/kadiwa/KadiwaMemberPoints';
 import { useLiveRefresh } from '../../lib/liveUpdates';
 import { dateOnlyToday } from '../../utils/dateTime';
 import { Pagination } from '../../app/components/common/UiKit';
@@ -23,6 +24,13 @@ const savedBranch = (): KadiwaBranchFilter => {
   const value = window.localStorage.getItem(BRANCH_KEY);
   return value === 'all' ? 'all' : value && Number(value) > 0 ? Number(value) : MAIN_BRANCH_ID;
 };
+// The store keeps two inventories, Groceries and Goods, each opened with its own
+// button; the one last opened is kept in this browser. Sales History and the
+// sales report are the same for both.
+const KIND_KEY = 'acifac-kadiwa-inventory-kind';
+const savedKind = (): KadiwaInventoryKind => (window.localStorage.getItem(KIND_KEY) === 'goods' ? 'goods' : 'groceries');
+// Members: who buys at the store and their Kadiwa points (administrators).
+type Section = KadiwaInventoryKind | 'members' | 'sales';
 
 interface KadiwaStoreProps {
   userRole: UserRole;
@@ -37,7 +45,13 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
   const [goods, setGoods] = useState<KadiwaGood[]>([]);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [error, setError] = useState('');
-  const [activeSection, setActiveSection] = useState<'inventory' | 'sales'>('inventory');
+  const [activeSection, setSection] = useState<Section>(savedKind);
+  // The inventory shown, or (Sales History open) the one New Sale and Add Inventory start on.
+  const [inventoryKind, setInventoryKind] = useState<KadiwaInventoryKind>(savedKind);
+  const setActiveSection = (section: Section) => {
+    setSection(section);
+    if (section === 'groceries' || section === 'goods') { setInventoryKind(section); window.localStorage.setItem(KIND_KEY, section); }
+  };
   const [summary, setSummary] = useState<KadiwaSummary | null>(null);
   // Vendors' sales waiting for an administrator to confirm or reject them.
   const [pendingSales, setPendingSales] = useState<KadiwaSale[]>([]);
@@ -74,12 +88,18 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
   useEffect(() => { loadData(); }, [loadData]);
   useLiveRefresh(['kadiwa_inventory', 'kadiwa_sales'], loadData);
 
+  // Only the products of the inventory shown: Groceries or Goods.
+  const kindInventory = inventory.filter((item) => item.kind === inventoryKind);
+  const kindCount = (kind: KadiwaInventoryKind) => inventory.filter((item) => item.kind === kind).length;
+  const otherKind: KadiwaInventoryKind = inventoryKind === 'goods' ? 'groceries' : 'goods';
   const inventoryQuery = inventorySearch.trim().toLowerCase();
-  const filteredInventory = inventoryQuery
-    ? inventory.filter((item) => `${productLabel(item)} ${item.id} ${item.category} ${item.unit}`.toLowerCase().includes(inventoryQuery))
-    : inventory;
+  const matches = (item: InventoryItem) => `${productLabel(item)} ${item.id} ${item.category} ${item.unit}`.toLowerCase().includes(inventoryQuery);
+  const filteredInventory = inventoryQuery ? kindInventory.filter(matches) : kindInventory;
+  // What the search finds in the other inventory, so it can be opened there.
+  const otherMatches = inventoryQuery ? inventory.filter((item) => item.kind === otherKind && matches(item)).length : 0;
   const filteredInventoryValue = filteredInventory.reduce((sum, item) => sum + lineValue(item), 0);
-  const inventoryPages = usePagination(filteredInventory, { resetKey: inventoryQuery });
+  const inventoryPages = usePagination(filteredInventory, { resetKey: `${inventoryKind}|${inventoryQuery}` });
+  const kindName = kindLabel(inventoryKind);
 
   // Totals are calculated by the server in the cooperative's time zone.
   const todaySales = summary?.todaySales ?? 0;
@@ -87,10 +107,11 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
   const todayCost = summary?.todayCost ?? 0;
   const todayExpenses = summary?.todayExpenses ?? 0;
   const todayNetIncome = summary?.todayNetIncome ?? 0;
-  const missingCost = inventory.filter((item) => item.costPrice === null).length;
-  const totalInventoryUnits = Math.round(inventory.reduce((sum, item) => sum + item.stock * 100, 0)) / 100;
-  const lowStockItems = summary?.lowStockItems ?? inventory.filter(item => item.stock <= item.reorderLevel).length;
-  const inventoryValue = summary?.inventoryValue ?? 0;
+  // The inventory cards count the inventory shown only.
+  const missingCost = kindInventory.filter((item) => item.costPrice === null).length;
+  const totalInventoryUnits = Math.round(kindInventory.reduce((sum, item) => sum + item.stock * 100, 0)) / 100;
+  const lowStockItems = kindInventory.filter((item) => item.stock <= item.reorderLevel).length;
+  const inventoryValue = Math.round(kindInventory.reduce((sum, item) => sum + lineValue(item) * 100, 0)) / 100;
   const capital = summary?.capital ?? 0;
   const capitalBalance = summary?.capitalBalance ?? capital;
 
@@ -196,7 +217,7 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
     );
   };
   const inventoryTotalLabel = `Total of ${filteredInventory.length} ${inventoryQuery ? 'matching ' : ''}${filteredInventory.length === 1 ? 'product' : 'products'}`;
-  const noInventoryText = inventoryQuery ? 'No product matches your search.' : 'No products yet. Use Add Inventory to type them in.';
+  const noInventoryText = inventoryQuery ? `No product in ${kindName} matches your search.` : `No ${kindName.toLowerCase()} products yet. Use Add Inventory to type them in.`;
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
@@ -288,46 +309,50 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
         ))}
       </div>
 
-      <div className="no-scrollbar flex w-full gap-1 overflow-x-auto rounded-xl bg-gray-100 p-1 sm:w-fit" role="tablist" aria-label="Kadiwa views">
-        <button
-          type="button"
-          onClick={() => setActiveSection('inventory')}
-          aria-pressed={activeSection === 'inventory'}
-          className={`inline-flex min-h-10 flex-1 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-sm font-semibold transition-colors sm:flex-none ${
-            activeSection === 'inventory'
-              ? 'bg-white text-green-800 shadow-sm ring-1 ring-gray-200'
-              : 'text-gray-600 hover:text-gray-900'
-          }`}
-        >
-          <Package className="h-4 w-4" />
-          Store Inventory
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveSection('sales')}
-          aria-pressed={activeSection === 'sales'}
-          className={`inline-flex min-h-10 flex-1 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-sm font-semibold transition-colors sm:flex-none ${
-            activeSection === 'sales'
-              ? 'bg-white text-green-800 shadow-sm ring-1 ring-gray-200'
-              : 'text-gray-600 hover:text-gray-900'
-          }`}
-        >
-          <ShoppingCart className="h-4 w-4" />
-          Sales History
-        </button>
+      {/* Groceries and Goods each open their own inventory; Sales History is the same for both. */}
+      <div className="no-scrollbar flex w-full gap-1 overflow-x-auto rounded-xl bg-gray-100 p-1 sm:w-fit" role="group" aria-label="Kadiwa views">
+        {([
+          { id: 'groceries', label: 'Groceries', icon: ShoppingBasket, count: kindCount('groceries') },
+          { id: 'goods', label: 'Goods', icon: Carrot, count: kindCount('goods') },
+          ...(canEdit ? [{ id: 'members', label: 'Members', icon: Users, count: null }] as const : []),
+          { id: 'sales', label: 'Sales History', icon: ShoppingCart, count: null },
+        ] as const).map((view) => (
+          <button
+            key={view.id}
+            type="button"
+            onClick={() => setActiveSection(view.id)}
+            aria-pressed={activeSection === view.id}
+            aria-label={view.count === null ? view.label : `${view.label} inventory, ${view.count} ${view.count === 1 ? 'product' : 'products'}`}
+            className={`inline-flex min-h-10 flex-1 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-semibold transition-colors sm:flex-none sm:px-4 ${
+              activeSection === view.id
+                ? 'bg-white text-green-800 shadow-sm ring-1 ring-gray-200'
+                : 'text-gray-600 hover:text-gray-900'
+            }`}
+          >
+            <view.icon className="h-4 w-4" />
+            {view.label}
+            {view.count !== null && <span className={`rounded-full px-1.5 text-xs tabular-nums ${activeSection === view.id ? 'bg-green-100 text-green-800' : 'bg-gray-200 text-gray-600'}`}>{view.count}</span>}
+          </button>
+        ))}
       </div>
 
-      {activeSection === 'inventory' && <div className="rounded-2xl border border-gray-200 bg-white shadow-[var(--shadow-card)]">
+      {(activeSection === 'groceries' || activeSection === 'goods') && <div className="rounded-2xl border border-gray-200 bg-white shadow-[var(--shadow-card)]">
         <div className="flex flex-col gap-3 border-b border-gray-200 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div>
-            <h2 className="text-lg font-bold text-gray-900">Store Inventory</h2>
-            <p className="text-sm text-gray-600">Each product with its size, quantity, selling price and cost price, like the inventory notebook.</p>
+            <h2 className="text-lg font-bold text-gray-900">{kindName} Inventory</h2>
+            <p className="text-sm text-gray-600">Each {inventoryKind === 'goods' ? 'good' : 'grocery product'} with its size, quantity, selling price and cost price, like the inventory notebook. {inventoryKind === 'goods' ? 'Groceries' : 'Goods'} are kept apart under their own button.</p>
           </div>
           <div className="relative w-full sm:max-w-xs">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-            <input type="search" value={inventorySearch} onChange={(e) => setInventorySearch(e.target.value)} placeholder="Search product or size" aria-label="Search inventory by product or size" className="w-full rounded-xl border border-gray-300 bg-white py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-green-600" />
+            <input type="search" value={inventorySearch} onChange={(e) => setInventorySearch(e.target.value)} placeholder={`Search ${kindName.toLowerCase()}`} aria-label={`Search the ${kindName} inventory by product or size`} className="w-full rounded-xl border border-gray-300 bg-white py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-green-600" />
           </div>
         </div>
+        {otherMatches > 0 && (
+          <p className="mx-4 mt-4 text-sm text-gray-600 sm:mx-6">
+            {otherMatches} {otherMatches === 1 ? 'product' : 'products'} in {kindLabel(otherKind)} {otherMatches === 1 ? 'matches' : 'match'} too.{' '}
+            <button type="button" onClick={() => setActiveSection(otherKind)} className="font-semibold text-green-700 underline-offset-2 hover:underline">Open {kindLabel(otherKind)}</button>
+          </p>
+        )}
 
         {missingCost > 0 && (
           <p className="mx-4 mt-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 sm:mx-6" role="status">
@@ -426,6 +451,8 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
         <Pagination page={inventoryPages.page} totalPages={inventoryPages.totalPages} total={inventoryPages.total} pageSize={inventoryPages.pageSize} onPageChange={inventoryPages.setPage} onPageSizeChange={inventoryPages.setPageSize} label="products" />
       </div>}
 
+      {activeSection === 'members' && canEdit && <KadiwaMemberPoints branch={branch} refreshKey={historyRefresh} showBranch={showBranchNames} />}
+
       {activeSection === 'sales' && <div id="kadiwa-sales" className="scroll-mt-4"><SalesHistory period={historyPeriod} onPeriodChange={setHistoryPeriod} refreshKey={historyRefresh} branch={branch} showBranch={showBranchNames} /></div>}
 
       {showForm && (
@@ -443,8 +470,9 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
         <AddInventorySheet
           branches={inventoryBranches}
           defaultBranchId={inventoryBranches[0]?.id ?? 1}
+          kind={inventoryKind}
           onClose={() => setShowStockForm(false)}
-          onSaved={() => { setShowStockForm(false); setActiveSection('inventory'); loadData(); }}
+          onSaved={(_items, kind) => { setShowStockForm(false); setActiveSection(kind); loadData(); }}
         />
       )}
 

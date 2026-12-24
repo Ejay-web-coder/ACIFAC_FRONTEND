@@ -530,7 +530,7 @@ function MembersCard({ rows, spent, onAdd, onRemove }: { rows: MemberLine[]; spe
   };
   const points = pointsFor(spent);
   return (
-    <Card title="Member purchases" hint={`Every ₱${PESOS_PER_POINT} a member spends earns 1 patronage point.`}>
+    <Card title="Member purchases" hint={`Every ₱${PESOS_PER_POINT} a member spends earns 1 Kadiwa point.`}>
       <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-3">
         <Tile value={String(rows.length)} label="Members" />
         <Tile value={peso(spent)} label="Spent" />

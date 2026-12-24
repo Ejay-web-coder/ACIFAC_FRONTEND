@@ -3,7 +3,7 @@ import { AlertTriangle, Plus, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   createKadiwaInventory, deleteKadiwaInventory, updateKadiwaInventory,
-  type KadiwaInventoryInput, type KadiwaInventoryItem, type KadiwaSizeUnit, type KadiwaBranch,
+  type KadiwaInventoryInput, type KadiwaInventoryItem, type KadiwaInventoryKind, type KadiwaSizeUnit, type KadiwaBranch,
 } from '../../../app/services/authApi';
 import { KadiwaBlankForm } from './KadiwaBlankForm';
 import { confirmAction } from '../../../app/components/common/ConfirmDialog';
@@ -14,6 +14,12 @@ import { confirmAction } from '../../../app/components/common/ConfirmDialog';
 export const SIZE_UNITS: KadiwaSizeUnit[] = ['mL', 'L', 'mg', 'g', 'kg'];
 export const COUNT_UNITS = ['pc', 'pack', 'bottle', 'can', 'sachet', 'box', 'kg'];
 export const CATEGORIES: KadiwaInventoryItem['category'][] = ['Groceries', 'Vegetables', 'Meat', 'Other'];
+// The store's two inventories, each with its own products. Only the inventory is
+// split: a product sold from either counts in the sales and the report as before.
+export const INVENTORY_KINDS: { id: KadiwaInventoryKind; label: string }[] = [{ id: 'groceries', label: 'Groceries' }, { id: 'goods', label: 'Goods' }];
+export const kindLabel = (kind: KadiwaInventoryKind) => (kind === 'goods' ? 'Goods' : 'Groceries');
+// The category a new line starts with: goods are mostly vegetables.
+const defaultCategory = (kind: KadiwaInventoryKind): KadiwaInventoryItem['category'] => (kind === 'goods' ? 'Vegetables' : 'Groceries');
 
 const MONEY = /^\d+(\.\d{1,2})?$/;
 const SIZE = /^\d+(\.\d{1,3})?$/;
@@ -67,16 +73,16 @@ function rowProblems(row: SheetRow) {
   return problems;
 }
 
-function readDraft(): { rows: SheetRow[]; category: KadiwaInventoryItem['category']; reorderLevel: string } | null {
+function readDraft(): { rows: SheetRow[]; kind?: KadiwaInventoryKind; category: KadiwaInventoryItem['category']; reorderLevel: string } | null {
   try {
     const saved = JSON.parse(window.localStorage.getItem(DRAFT_KEY) || 'null');
     if (!saved || !Array.isArray(saved.rows) || !saved.rows.length) return null;
-    return { rows: saved.rows.map((row: SheetRow, index: number) => ({ ...blankRow(index + 1), ...row, key: index + 1 })), category: CATEGORIES.includes(saved.category) ? saved.category : 'Groceries', reorderLevel: String(saved.reorderLevel ?? '5') };
+    return { rows: saved.rows.map((row: SheetRow, index: number) => ({ ...blankRow(index + 1), ...row, key: index + 1 })), kind: saved.kind === 'goods' || saved.kind === 'groceries' ? saved.kind : undefined, category: CATEGORIES.includes(saved.category) ? saved.category : 'Groceries', reorderLevel: String(saved.reorderLevel ?? '5') };
   } catch {
     return null;
   }
 }
-function writeDraft(value: { rows: SheetRow[]; category: string; reorderLevel: string } | null) {
+function writeDraft(value: { rows: SheetRow[]; kind: KadiwaInventoryKind; category: string; reorderLevel: string } | null) {
   try {
     if (value && value.rows.some((row) => !isBlank(row))) window.localStorage.setItem(DRAFT_KEY, JSON.stringify(value));
     else window.localStorage.removeItem(DRAFT_KEY);
@@ -85,12 +91,22 @@ function writeDraft(value: { rows: SheetRow[]; category: string; reorderLevel: s
 
 // Adds many products at once, one line each, like a page of the notebook.
 // What is typed is kept in this browser until it is saved or cleared.
-export function AddInventorySheet({ branches, defaultBranchId, onClose, onSaved }: { branches: KadiwaBranch[]; defaultBranchId: number; onClose: () => void; onSaved: (items: KadiwaInventoryItem[]) => void }) {
+// `kind`: the inventory it opens on (the one shown); a sheet typed earlier keeps its own.
+export function AddInventorySheet({ branches, defaultBranchId, kind: shownKind, onClose, onSaved }: { branches: KadiwaBranch[]; defaultBranchId: number; kind: KadiwaInventoryKind; onClose: () => void; onSaved: (items: KadiwaInventoryItem[], kind: KadiwaInventoryKind) => void }) {
   // The branch whose stock the products join.
   const [branchId, setBranchId] = useState(defaultBranchId);
   const draft = useMemo(readDraft, []);
   const [rows, setRows] = useState<SheetRow[]>(() => draft?.rows ?? [1, 2, 3].map((key) => blankRow(key)));
-  const [category, setCategory] = useState<KadiwaInventoryItem['category']>(draft?.category ?? 'Groceries');
+  // The inventory the products go to: Groceries or Goods.
+  const [kind, setKindState] = useState<KadiwaInventoryKind>(draft?.kind ?? shownKind);
+  const [category, setCategory] = useState<KadiwaInventoryItem['category']>(draft?.category ?? defaultCategory(draft?.kind ?? shownKind));
+  // Another inventory: the category follows it while it is still the default one.
+  const setKind = (next: KadiwaInventoryKind) => {
+    if (category === defaultCategory(kind)) setCategory(defaultCategory(next));
+    setKindState(next);
+    setServerError('');
+  };
+  const label = kindLabel(kind);
   const [reorderLevel, setReorderLevel] = useState(draft?.reorderLevel ?? '5');
   const [showProblems, setShowProblems] = useState(false);
   const [serverError, setServerError] = useState('');
@@ -98,7 +114,7 @@ export function AddInventorySheet({ branches, defaultBranchId, onClose, onSaved 
   const nextKey = useRef(Math.max(...rows.map((row) => row.key)) + 1);
   const [focusKey, setFocusKey] = useState<number | null>(null);
 
-  useEffect(() => { writeDraft({ rows, category, reorderLevel }); }, [rows, category, reorderLevel]);
+  useEffect(() => { writeDraft({ rows, kind, category, reorderLevel }); }, [rows, kind, category, reorderLevel]);
 
   const filled = rows.filter((row) => !isBlank(row));
   const total = filled.reduce((sum, row) => sum + rowTotal(row), 0);
@@ -159,10 +175,10 @@ export function AddInventorySheet({ branches, defaultBranchId, onClose, onSaved 
       const response = await createKadiwaInventory(filled.map((row): KadiwaInventoryInput => ({
         name: row.name.trim(), category, sizeValue: row.sizeValue.trim(), sizeUnit: row.sizeValue.trim() ? row.sizeUnit : '',
         unit: row.unit, stock: row.stock.trim(), price: row.price.trim(), costPrice: row.costPrice.trim(), reorderLevel: reorderLevel.trim(),
-      })), branchId);
+      })), branchId, kind);
       writeDraft(null);
-      toast.success(`${response.items.length} ${response.items.length === 1 ? 'product' : 'products'} added`, { description: `Inventory value ${peso(response.items.reduce((sum, item) => sum + lineValue(item), 0))}` });
-      onSaved(response.items);
+      toast.success(`${response.items.length} ${response.items.length === 1 ? 'product' : 'products'} added to ${label}`, { description: `Inventory value ${peso(response.items.reduce((sum, item) => sum + lineValue(item), 0))}` });
+      onSaved(response.items, kind);
     } catch (error) {
       setServerError(error instanceof Error ? error.message : 'Unable to save the inventory.');
     } finally {
@@ -175,7 +191,7 @@ export function AddInventorySheet({ branches, defaultBranchId, onClose, onSaved 
       <form onSubmit={(event) => void submit(event)} onKeyDown={onKeyDown} noValidate className="flex max-h-[95vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-gray-200 px-4 py-3 sm:px-6">
           <div className="min-w-0">
-            <h2 id="add-inventory-title" className="text-lg font-bold text-gray-900">Add Inventory</h2>
+            <h2 id="add-inventory-title" className="text-lg font-bold text-gray-900">Add {label} Inventory</h2>
             <p className="text-sm text-gray-600">One line per product, like the inventory notebook: product, size, quantity, selling price and cost price. The total is quantity × cost price.</p>
           </div>
           <button type="button" onClick={close} className="rounded-lg p-2 text-gray-500 hover:bg-gray-100" aria-label="Close add inventory"><X className="h-5 w-5" /></button>
@@ -189,6 +205,15 @@ export function AddInventorySheet({ branches, defaultBranchId, onClose, onSaved 
               </select>
             </label>
           ) : branches[0] && <p className="pb-2 text-sm text-gray-700">Branch: <span className="font-semibold text-gray-900">{branches[0].name}</span></p>}
+          <div className="text-sm font-medium text-gray-700">
+            <span id="add-inventory-kind">Inventory</span>
+            <div className="mt-1 flex rounded-lg bg-gray-200/70 p-0.5" role="group" aria-labelledby="add-inventory-kind">
+              {INVENTORY_KINDS.map((option) => (
+                <button key={option.id} type="button" onClick={() => setKind(option.id)} aria-pressed={kind === option.id}
+                  className={`min-h-9 rounded-md px-3 text-sm font-semibold ${kind === option.id ? 'bg-white text-green-800 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}>{option.label}</button>
+              ))}
+            </div>
+          </div>
           <label className="text-sm font-medium text-gray-700">Category
             <select value={category} onChange={(event) => setCategory(event.target.value as KadiwaInventoryItem['category'])} className={`${FIELD} mt-1 block w-40 px-2.5`}>
               {CATEGORIES.map((option) => <option key={option}>{option}</option>)}
@@ -254,7 +279,10 @@ export function AddInventorySheet({ branches, defaultBranchId, onClose, onSaved 
         <div className="space-y-3 border-t border-gray-200 px-4 py-3 sm:px-6">
           {serverError && <p className="text-sm text-red-600" role="alert">{serverError}</p>}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-gray-600">{filled.length} {filled.length === 1 ? 'product' : 'products'} · Total <span className="text-lg font-bold tabular-nums text-gray-900">{peso(total)}</span></p>
+            <div>
+              <p className="text-sm text-gray-600">{filled.length} {filled.length === 1 ? 'product' : 'products'} · Total <span className="text-lg font-bold tabular-nums text-gray-900">{peso(total)}</span></p>
+              <p className="text-xs text-gray-500">Goes to the {label} inventory{branches.length > 1 ? ` of ${branches.find((branch) => branch.id === branchId)?.name ?? 'the store'}` : ''}.</p>
+            </div>
             <div className="flex flex-col-reverse gap-2 sm:flex-row">
               <button type="button" onClick={clear} className="inline-flex min-h-11 items-center justify-center rounded-xl px-4 text-sm font-medium text-gray-600 hover:bg-gray-100">Clear sheet</button>
               <button type="button" onClick={close} className="inline-flex min-h-11 items-center justify-center rounded-xl bg-white px-4 text-sm font-medium text-gray-700 ring-1 ring-gray-300 hover:bg-gray-50">Cancel</button>
@@ -277,7 +305,7 @@ export function EditInventoryItem({ item, onClose, onSaved }: { item: KadiwaInve
   // The quantity when the form was opened; the server refuses a count if it has changed since.
   const [openedStock] = useState(quantity(item.stock));
   const [values, setValues] = useState({
-    name: item.name, category: item.category, sizeValue: item.sizeValue === null ? '' : trimNumber(item.sizeValue), sizeUnit: (item.sizeUnit ?? 'g') as KadiwaSizeUnit,
+    name: item.name, kind: item.kind, category: item.category, sizeValue: item.sizeValue === null ? '' : trimNumber(item.sizeValue), sizeUnit: (item.sizeUnit ?? 'g') as KadiwaSizeUnit,
     unit: item.unit, stock: openedStock, price: item.price.toFixed(2), costPrice: item.costPrice === null ? '' : item.costPrice.toFixed(2), reorderLevel: quantity(item.reorderLevel),
   });
   const [error, setError] = useState('');
@@ -307,11 +335,13 @@ export function EditInventoryItem({ item, onClose, onSaved }: { item: KadiwaInve
     setSaving(true);
     try {
       const response = await updateKadiwaInventory(item.id, {
-        name: values.name.trim(), category: values.category, sizeValue: values.sizeValue.trim(), sizeUnit: values.sizeValue.trim() ? values.sizeUnit : '',
+        name: values.name.trim(), kind: values.kind, category: values.category, sizeValue: values.sizeValue.trim(), sizeUnit: values.sizeValue.trim() ? values.sizeUnit : '',
         unit: values.unit, price: values.price.trim(), costPrice: values.costPrice.trim(), reorderLevel: values.reorderLevel.trim(),
         ...(stockChanged ? { stock: values.stock.trim(), expectedStock: openedStock } : {}),
       });
-      toast.success(`${productLabel(response.item)} saved`, stockChanged ? { description: `Counted stock: ${quantity(response.item.stock)} ${response.item.unit}` } : undefined);
+      const movedTo = response.item.kind !== item.kind ? `Moved to ${kindLabel(response.item.kind)}.` : '';
+      const counted = stockChanged ? `Counted stock: ${quantity(response.item.stock)} ${response.item.unit}.` : '';
+      toast.success(`${productLabel(response.item)} saved`, movedTo || counted ? { description: [movedTo, counted].filter(Boolean).join(' ') } : undefined);
       onSaved(response.item);
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Unable to save the product.');
@@ -337,6 +367,9 @@ export function EditInventoryItem({ item, onClose, onSaved }: { item: KadiwaInve
               <input inputMode="decimal" value={values.sizeValue} onChange={(event) => set('sizeValue', event.target.value)} placeholder="150" className={INPUT} />
               <select value={values.sizeUnit} onChange={(event) => set('sizeUnit', event.target.value)} aria-label="Size unit" className={`${UNIT_PICKER} w-20`}>{SIZE_UNITS.map((unit) => <option key={unit}>{unit}</option>)}</select>
             </div>
+          </Field>
+          <Field label="Inventory" hint={values.kind !== item.kind ? `Saving moves it from ${kindLabel(item.kind)} to ${kindLabel(values.kind)}.` : undefined}>
+            <select value={values.kind} onChange={(event) => set('kind', event.target.value)} className={INPUT}>{INVENTORY_KINDS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}</select>
           </Field>
           <Field label="Category">
             <select value={values.category} onChange={(event) => set('category', event.target.value)} className={INPUT}>{CATEGORIES.map((option) => <option key={option}>{option}</option>)}</select>

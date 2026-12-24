@@ -1,13 +1,14 @@
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { Minus, Plus } from 'lucide-react';
-import type { KadiwaInventoryItem } from '../../../app/services/authApi';
-import { peso, productLabel } from './InventoryForms';
+import type { KadiwaInventoryItem, KadiwaInventoryKind } from '../../../app/services/authApi';
+import { INVENTORY_KINDS, peso, productLabel } from './InventoryForms';
 
 // The store items section of New Sale: every product of the inventory with how
 // many were sold. Each is sold at its selling price and costs its cost price;
 // the difference is the net income. The stock goes down when the sale is saved,
 // and the items count under GROCERIES. A product without a cost price cannot be
-// sold until it has one.
+// sold until it has one. Groceries and Goods (the store's two inventories) are
+// both here and sold the same way; the filter only shows one of them.
 const QUANTITY = /^\d+(\.\d{1,2})?$/;
 const FIELD = 'min-w-0 rounded-lg border border-gray-300 bg-white py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-600';
 
@@ -46,10 +47,13 @@ export function StoreItemsPicker({ inventory, quantities, onChange, showProblems
   inventory: KadiwaInventoryItem[]; quantities: StoreQuantities; onChange: Dispatch<SetStateAction<StoreQuantities>>; showProblems: boolean; query: string;
 }) {
   const [selectedOnly, setSelectedOnly] = useState(false);
+  const [kind, setKind] = useState<KadiwaInventoryKind | 'all'>('all');
+  // The filter shows only when the branch has products in both inventories.
+  const bothKinds = INVENTORY_KINDS.every((option) => inventory.some((item) => item.kind === option.id));
   // Products that can be sold first, in the inventory's order; sold-out ones and ones without a cost price last.
   const products = useMemo(() => [...inventory].sort((a, b) => Number(!canSell(a)) - Number(!canSell(b))), [inventory]);
   const { selected, revenue, cost, net } = storeSelection(inventory, quantities);
-  const shown = products.filter((item) => (!selectedOnly || quantities[item.id]?.trim()) && (!query || `${productLabel(item)} ${item.id} ${item.category}`.toLowerCase().includes(query)));
+  const shown = products.filter((item) => (!selectedOnly || quantities[item.id]?.trim()) && (!bothKinds || kind === 'all' || item.kind === kind) && (!query || `${productLabel(item)} ${item.id} ${item.category}`.toLowerCase().includes(query)));
 
   const setQuantity = (id: string, value: string) => onChange((current) => ({ ...current, [id]: value }));
   const step = (item: KadiwaInventoryItem, by: 1 | -1) => {
@@ -61,7 +65,15 @@ export function StoreItemsPicker({ inventory, quantities, onChange, showProblems
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-2.5">
         <p className="text-xs text-gray-500">Taken out of stock and added to Groceries. Net income counts only the markup.</p>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {bothKinds && (
+            <div className="inline-flex rounded-lg bg-gray-100 p-0.5 text-xs font-medium" role="group" aria-label="Show store items of">
+              {[{ id: 'all' as const, label: 'All' }, ...INVENTORY_KINDS].map((option) => (
+                <button key={option.id} type="button" onClick={() => setKind(option.id)} aria-pressed={kind === option.id}
+                  className={`rounded-md px-2.5 py-1 ${kind === option.id ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}>{option.label}</button>
+              ))}
+            </div>
+          )}
           {selected.length > 0 && (
             <p className="text-xs text-gray-600">
               {selected.length} {selected.length === 1 ? 'product' : 'products'} · <span className="font-semibold tabular-nums text-gray-900">{peso(revenue)}</span> · <span className={net < 0 ? 'text-red-700' : 'text-green-700'}>net {peso(net)}</span>
@@ -81,7 +93,7 @@ export function StoreItemsPicker({ inventory, quantities, onChange, showProblems
         {!inventory.length ? (
           <p className="p-4 text-center text-sm text-gray-500">No products in this branch's inventory yet. Use Add Inventory first.</p>
         ) : !shown.length ? (
-          <p className="p-4 text-center text-sm text-gray-500">{selectedOnly ? 'No selected product matches your search.' : 'No product matches your search.'}</p>
+          <p className="p-4 text-center text-sm text-gray-500">{selectedOnly ? 'No selected product matches.' : query ? 'No product matches your search.' : 'No products in this inventory.'}</p>
         ) : (
           <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {shown.map((item, index) => {

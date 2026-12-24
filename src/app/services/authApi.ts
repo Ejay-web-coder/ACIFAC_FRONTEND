@@ -1190,7 +1190,7 @@ export interface KadiwaSale {
   goods: Array<{ name: string }>;
   /** The goods sold, as the daily form lists them. */
   lines: KadiwaSalesLine[];
-  /** The members who bought that day and their patronage points (1 per PHP 100). */
+  /** The members who bought that day and their Kadiwa points (1 per PHP 100; not the patronage refund). */
   memberPurchases: KadiwaMemberPurchase[];
 }
 
@@ -1199,6 +1199,25 @@ export interface KadiwaMemberPurchase { memberId: number; memberNumber: string; 
 export interface KadiwaBuyer { id: number; memberNumber: string; name: string; barangay: string | null }
 
 export const searchKadiwaMembers = (search: string) => apiGet<{ members: KadiwaBuyer[] }>(`/api/kadiwa/members${query({ search })}`);
+
+/** A member who bought at the store in the period: on how many sales, how much, and the Kadiwa points earned. */
+export interface KadiwaMemberPoints { memberId: number; memberNumber: string; name: string; barangay: string | null; status: string; purchases: number; amount: number; points: number; lastPurchase: string }
+export interface KadiwaMemberPointsPurchase { saleId: string; saleDate: string; branchName: string | null; seller: string; amount: number; points: number }
+const pointsTotals = (totals: Record<string, unknown>) => Object.fromEntries(Object.entries(totals).map(([key, value]) => [key, toNumber(value)]));
+/** Members who bought at the store, most first. No period = every purchase so far. */
+export const fetchKadiwaMemberPoints = (params: { from?: string; to?: string; branch?: KadiwaBranchFilter }) =>
+  apiGet<{ from: string | null; to: string | null; pesosPerPoint: number; members: Array<Record<string, unknown>>; totals: Record<string, unknown> }>(`/api/kadiwa/member-points${query(params)}`).then((data) => ({
+    ...data,
+    members: data.members.map((row): KadiwaMemberPoints => ({ ...(row as unknown as KadiwaMemberPoints), amount: toNumber(row.amount), points: toNumber(row.points) })),
+    totals: pointsTotals(data.totals) as { members: number; amount: number; points: number },
+  }));
+/** One member's purchases in the period, newest first. */
+export const fetchKadiwaMemberPointsDetail = (memberId: number, params: { from?: string; to?: string; branch?: KadiwaBranchFilter }) =>
+  apiGet<{ member: KadiwaMemberPoints; purchases: Array<Record<string, unknown>>; totals: Record<string, unknown> }>(`/api/kadiwa/member-points/${memberId}${query(params)}`).then((data) => ({
+    member: data.member,
+    purchases: data.purchases.map((row): KadiwaMemberPointsPurchase => ({ ...(row as unknown as KadiwaMemberPointsPurchase), amount: toNumber(row.amount), points: toNumber(row.points) })),
+    totals: pointsTotals(data.totals) as { purchases: number; amount: number; points: number },
+  }));
 
 export interface KadiwaSalesReport {
   lines: KadiwaSalesLine[];
@@ -1210,11 +1229,16 @@ export interface KadiwaSaleGoodInput { name: string; unit: string; category: Kad
 
 export type KadiwaSizeUnit = 'mL' | 'L' | 'mg' | 'g' | 'kg';
 
+/** The store's two inventories, each with its own products: groceries (store items) and goods. */
+export type KadiwaInventoryKind = 'groceries' | 'goods';
+
 // One product line, like a line of the store's inventory notebook:
 // Century Tuna 150 g, 13 pc, sold at ₱38, cost ₱35.
 export interface KadiwaInventoryItem {
   id: string;
   name: string;
+  /** Which inventory it is in. Sales and the sales report do not look at it. */
+  kind: KadiwaInventoryKind;
   category: 'Groceries' | 'Vegetables' | 'Meat' | 'Other';
   /** Content size of one unit (150 for 150 g); null when the product has no size. */
   sizeValue: number | null;
@@ -1267,6 +1291,8 @@ export const returnKadiwaBranchCapital = (id: number) => apiPost<{ branch: Kadiw
 /** A product as typed in the add sheet or the edit form. */
 export interface KadiwaInventoryInput {
   name: string;
+  /** Add Inventory sends it for the whole sheet; on Edit it moves the product to the other inventory. */
+  kind?: KadiwaInventoryKind;
   category: KadiwaInventoryItem['category'];
   sizeValue: string;
   sizeUnit: KadiwaSizeUnit | '';
@@ -1313,7 +1339,7 @@ const mapSale = (sale: Record<string, unknown>): KadiwaSale => ({
   })),
 });
 const toNumberOrNull = (value: unknown) => (value === null || value === undefined || value === '' ? null : toNumber(value));
-const mapInventory = (item: Record<string, unknown>): KadiwaInventoryItem => ({ ...(item as unknown as KadiwaInventoryItem), sizeValue: toNumberOrNull(item.sizeValue), stock: toNumber(item.stock), price: toNumber(item.price), costPrice: toNumberOrNull(item.costPrice), reorderLevel: toNumber(item.reorderLevel) });
+const mapInventory = (item: Record<string, unknown>): KadiwaInventoryItem => ({ ...(item as unknown as KadiwaInventoryItem), kind: item.kind === 'goods' ? 'goods' : 'groceries', sizeValue: toNumberOrNull(item.sizeValue), stock: toNumber(item.stock), price: toNumber(item.price), costPrice: toNumberOrNull(item.costPrice), reorderLevel: toNumber(item.reorderLevel) });
 
 export async function fetchKadiwaData(params: { page?: number; limit?: number; branch?: KadiwaBranchFilter } = {}) {
   const data = await apiGet<{ inventory: Record<string, unknown>[]; sales: Record<string, unknown>[]; pagination: Pagination; summary: Record<string, unknown>; goods?: Record<string, unknown>[]; pendingSales?: Record<string, unknown>[]; branches?: KadiwaBranch[] }>(`/api/kadiwa${query(params)}`);
@@ -1381,8 +1407,8 @@ export async function submitVendorKadiwaSale(payload: { saleDate: string; goods:
 }
 
 // Saves a whole sheet of products at once; nothing is saved when a row is refused.
-export async function createKadiwaInventory(items: KadiwaInventoryInput[], branchId?: number) {
-  const data = await apiPost<{ items: Record<string, unknown>[] }>('/api/kadiwa/inventory', { items, branchId });
+export async function createKadiwaInventory(items: KadiwaInventoryInput[], branchId?: number, kind?: KadiwaInventoryKind) {
+  const data = await apiPost<{ items: Record<string, unknown>[] }>('/api/kadiwa/inventory', { items, branchId, kind });
   return { items: data.items.map(mapInventory) };
 }
 

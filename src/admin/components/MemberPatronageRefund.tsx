@@ -35,13 +35,12 @@ export function PatronageBreakdown({ dividend, patronage }: { dividend: MemberDi
           <Rows rows={[
             ['Machinery rental and service fees', patronage.business.machinery],
             ['Loan interest paid', patronage.business.loans],
-            ['Kadiwa Store purchases', patronage.business.kadiwa ?? 0],
             ["Member's Total Business", patronage.business.total, 'total'],
           ]} />
           <Formula worked={`= ${peso(patronage.business.total)} ÷ ₱${rules.pesosPerBusinessPoint} = ${businessPoints(patronage.businessPoints)} points`}>
             Business Points = Member's Total Business ÷ ₱{rules.pesosPerBusinessPoint}
           </Formula>
-          <p className="text-xs text-gray-500">Kadiwa Store purchases count when the store writes the member's ID or name on the day's sale.</p>
+          <p className="text-xs text-gray-500">Kadiwa Store purchases are not counted here: they earn the member Kadiwa points, kept in the Kadiwa Store (Members).</p>
         </Step>
 
         <Step number={2} title="Member's Participation Points">

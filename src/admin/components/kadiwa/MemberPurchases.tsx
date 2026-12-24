@@ -5,7 +5,8 @@ import { peso } from './InventoryForms';
 
 // The members who bought at the store on the day of the sale: found by member
 // ID or name, with the amount each bought. They are part of the day's sales
-// and count as the member's business for the patronage refund, 1 point per PHP 100.
+// and earn the member Kadiwa points, 1 per PHP 100 (the store's own points, not
+// the patronage refund). Kadiwa Store > Members lists them per member.
 
 export const PESOS_PER_POINT = 100;
 const MONEY = /^\d+(\.\d{1,2})?$/;
@@ -92,7 +93,7 @@ export function MemberPurchasesInput({ rows, onChange, onAdd, onRemove, showProb
   return (
     <div className={`min-h-0 flex-1 overflow-y-auto px-4 py-3 pb-24 ${over && showProblems ? 'bg-red-50/40' : ''}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <p className="text-xs text-gray-500">Members who bought today, by member ID or name, and how much. Every ₱{PESOS_PER_POINT} a member spends earns 1 patronage point.</p>
+        <p className="text-xs text-gray-500">Members who bought today, by member ID or name, and how much. Every ₱{PESOS_PER_POINT} a member spends earns 1 Kadiwa point.</p>
         <p className="text-xs text-gray-600">{typed.length} {typed.length === 1 ? 'member' : 'members'} · <span className="font-semibold tabular-nums text-gray-900">{peso(total)}</span> · {pointsText(pointsFor(total))}</p>
       </div>
       <ul className="mt-2 space-y-2">

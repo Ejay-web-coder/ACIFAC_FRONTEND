@@ -122,7 +122,7 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
   const [store, setStore] = useState<StoreQuantities>(draft?.store ?? {});
   const [expenses, setExpenses] = useState<ExpenseRow[]>(() => draft?.expenses ?? [blankExpense(1)]);
   const expenseKey = useRef(Math.max(1, ...(draft?.expenses ?? []).map((row) => row.key)) + 1);
-  // The members who bought today, for their patronage points.
+  // The members who bought today, for their Kadiwa points.
   const [members, setMembers] = useState<MemberPurchaseRow[]>(() => (draft?.members?.length ? draft.members : [{ key: 1, member: null, amount: '' }]));
   const memberKey = useRef(Math.max(1, ...(draft?.members ?? []).map((row) => row.key)) + 1);
   const [expenseFocus, setExpenseFocus] = useState<number | null>(null);
@@ -943,7 +943,7 @@ export function SaleSheetModal({ sale, onClose, actions, parts }: { sale: Kadiwa
           )}
           {sale.memberPurchases.length > 0 && (
             <div>
-              <h3 className="mb-2 text-sm font-semibold text-gray-900">Member purchases <span className="font-normal text-gray-500">(patronage points)</span></h3>
+              <h3 className="mb-2 text-sm font-semibold text-gray-900">Member purchases <span className="font-normal text-gray-500">(Kadiwa points)</span></h3>
               <MemberPurchaseList purchases={sale.memberPurchases} />
             </div>
           )}
