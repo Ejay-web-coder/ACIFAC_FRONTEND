@@ -1239,6 +1239,8 @@ export interface KadiwaBranch {
   address: string;
   /** closed: kept with its records, but takes no new sales or products. */
   status: 'active' | 'closed';
+  /** The branch's capital (puhunan) as the office typed it in; 0 until entered. */
+  capital: number;
   createdAt: string;
   products: number;
   vendors: number;
@@ -1246,9 +1248,12 @@ export interface KadiwaBranch {
 /** all: every branch together. */
 export type KadiwaBranchFilter = number | 'all';
 
-export const fetchKadiwaBranches = () => apiGet<{ branches: KadiwaBranch[] }>('/api/kadiwa/branches');
-export const createKadiwaBranch = (payload: { name: string; address: string }) => apiPost<{ branch: KadiwaBranch }>('/api/kadiwa/branches', payload);
-export const updateKadiwaBranch = (id: number, payload: { name: string; address: string; status: KadiwaBranch['status'] }) => apiPatch<{ branch: KadiwaBranch }>(`/api/kadiwa/branches/${id}`, payload);
+const mapBranch = (branch: KadiwaBranch): KadiwaBranch => ({ ...branch, capital: toNumber(branch.capital) });
+export const fetchKadiwaBranches = () => apiGet<{ branches: KadiwaBranch[] }>('/api/kadiwa/branches').then((data) => ({ ...data, branches: data.branches.map(mapBranch) }));
+export const createKadiwaBranch = (payload: { name: string; address: string }) => apiPost<{ branch: KadiwaBranch }>('/api/kadiwa/branches', payload).then((data) => ({ ...data, branch: mapBranch(data.branch) }));
+export const updateKadiwaBranch = (id: number, payload: { name: string; address: string; status: KadiwaBranch['status'] }) => apiPatch<{ branch: KadiwaBranch }>(`/api/kadiwa/branches/${id}`, payload).then((data) => ({ ...data, branch: mapBranch(data.branch) }));
+/** The branch's capital (puhunan) in pesos, e.g. "50000" or "50000.50"; 0 clears it. */
+export const updateKadiwaBranchCapital = (id: number, capital: string) => apiPatch<{ branch: KadiwaBranch }>(`/api/kadiwa/branches/${id}/capital`, { capital }).then((data) => ({ ...data, branch: mapBranch(data.branch) }));
 
 /** A product as typed in the add sheet or the edit form. */
 export interface KadiwaInventoryInput {
@@ -1267,6 +1272,8 @@ export interface KadiwaInventoryInput {
 export interface KadiwaSummary {
   todaySales: number; todayRevenue: number; todayCost: number; todayExpenses: number; todayNetIncome: number;
   totalNetSales: number; inventoryValue: number; lowStockItems: number;
+  /** The capital (puhunan) of the branch shown, or of every branch added up. */
+  capital: number;
   /** Products saved before cost prices were required that still have none. */
   missingCostItems: number;
 }
@@ -1300,7 +1307,7 @@ const mapInventory = (item: Record<string, unknown>): KadiwaInventoryItem => ({ 
 export async function fetchKadiwaData(params: { page?: number; limit?: number; branch?: KadiwaBranchFilter } = {}) {
   const data = await apiGet<{ inventory: Record<string, unknown>[]; sales: Record<string, unknown>[]; pagination: Pagination; summary: Record<string, unknown>; goods?: Record<string, unknown>[]; pendingSales?: Record<string, unknown>[]; branches?: KadiwaBranch[] }>(`/api/kadiwa${query(params)}`);
   return {
-    branches: data.branches || [],
+    branches: (data.branches || []).map(mapBranch),
     pendingSales: (data.pendingSales || []).map(mapSale),
     inventory: data.inventory.map(mapInventory),
     sales: data.sales.map(mapSale),

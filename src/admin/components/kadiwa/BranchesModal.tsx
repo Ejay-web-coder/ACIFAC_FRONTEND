@@ -3,6 +3,7 @@ import { MapPin, Plus, Store, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { createKadiwaBranch, updateKadiwaBranch, type KadiwaBranch } from '../../../app/services/authApi';
 import { confirmAction } from '../../../app/components/common/ConfirmDialog';
+import { peso } from './InventoryForms';
 
 const INPUT = 'mt-1 w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500';
 
@@ -88,7 +89,7 @@ export function BranchesModal({ branches, onClose, onChanged }: { branches: Kadi
                         {branch.status === 'closed' && <span className="rounded-full bg-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-700">Closed</span>}
                       </p>
                       {branch.address && <p className="flex items-center gap-1 text-xs text-gray-500"><MapPin className="h-3.5 w-3.5" />{branch.address}</p>}
-                      <p className="text-xs text-gray-500">{branch.products} {branch.products === 1 ? 'product' : 'products'} · {branch.vendors} {branch.vendors === 1 ? 'vendor' : 'vendors'}</p>
+                      <p className="text-xs text-gray-500">{branch.products} {branch.products === 1 ? 'product' : 'products'} · {branch.vendors} {branch.vendors === 1 ? 'vendor' : 'vendors'} · capital {branch.capital > 0 ? peso(branch.capital) : 'not entered'}</p>
                     </div>
                     <div className="flex shrink-0 gap-2">
                       <button type="button" onClick={() => setEditing({ id: branch.id, name: branch.name, address: branch.address })} className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50">Edit</button>
