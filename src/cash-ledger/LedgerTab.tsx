@@ -11,6 +11,7 @@ import { useCashLedger } from './CashLedgerContext';
 import {
   matchesSearch, orderedCategories, periodBalances, periodLabel, rowsInPeriod, sumCredit, sumDebit, totalsByCategory, type LedgerRow, type Period,
 } from './calc';
+import { CashInBankCard } from './CashInBankCard';
 import { EntryDetails } from './EntryDetails';
 import { downloadWorkbook, printDocument, type XCell } from './exportFile';
 import { amountCell, formatAmount } from './money';
@@ -101,6 +102,7 @@ export function LedgerTab() {
 
   return (
     <div className="space-y-4">
+      <CashInBankCard key={year?.id ?? 0} />
       <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-[var(--shadow-card)]" aria-label="Filters">
         <div className="flex flex-wrap items-end gap-3">
           <PeriodPicker value={filters.period} onChange={(period) => set('period', period)} year={yearNumber} />

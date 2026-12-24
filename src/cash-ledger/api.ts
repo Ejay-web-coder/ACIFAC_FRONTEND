@@ -15,6 +15,10 @@ export interface LedgerYear {
   receipts: string;
   disbursements: string;
   endingBalance: string;
+  /** Typed in on the Ledger tab's Cash in bank card; not an entry, so no balance includes it. null = not entered. */
+  cashInBank: string | null;
+  cashInBankAt: string | null;
+  cashInBankBy: string | null;
 }
 
 export interface LedgerCategory {
@@ -110,6 +114,7 @@ export interface LedgerIncome {
 export const fetchLedgerIncome = async (year?: number) => (await apiGet<Ok<LedgerIncome>>(`${BASE}/income${year ? `?year=${year}` : ''}`)).data;
 export const addYear = (year: number, beginningBalance: string) => apiPost<Ok<LedgerYear>>(`${BASE}/years`, { year, beginningBalance });
 export const updateYear = (id: number, changes: { beginningBalance?: string; isClosed?: boolean }) => apiPatch<Ok<LedgerYear>>(`${BASE}/years/${id}`, changes);
+export const saveCashInBank = (id: number, cashInBank: string | null) => apiPut<Ok<LedgerYear>>(`${BASE}/years/${id}/cash-in-bank`, { cashInBank });
 export const removeYear = (id: number) => apiDelete<Ok<null>>(`${BASE}/years/${id}`);
 
 export const fetchBook = async (yearId: number) => (await apiGet<Ok<{ year: LedgerYear; entries: LedgerEntry[] }>>(`${BASE}/years/${yearId}/entries`)).data;
