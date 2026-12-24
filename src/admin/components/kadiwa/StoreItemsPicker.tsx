@@ -1,18 +1,22 @@
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import type { KadiwaInventoryItem, KadiwaInventoryKind } from '../../../app/services/authApi';
-import { INVENTORY_KINDS, peso, productLabel } from './InventoryForms';
+import { INVENTORY_KINDS, peso, pricedAtSale, productLabel } from './InventoryForms';
 
 // The store items section of New Sale: every product of the inventory with how
 // many were sold. Each is sold at its selling price and costs its cost price;
 // the difference is the net income. The stock goes down when the sale is saved,
 // and the items count under GROCERIES. A product without a cost price cannot be
 // sold until it has one. Groceries and Goods (the store's two inventories) are
-// both here and sold the same way; the filter only shows one of them.
+// both here; the filter only shows one of them. Goods have no set selling
+// price: the office types it for each sale (only their cost price is kept).
 const QUANTITY = /^\d+(\.\d{1,2})?$/;
+const MONEY = /^\d+(\.\d{1,2})?$/;
 const FIELD = 'min-w-0 rounded-lg border border-gray-300 bg-white py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-600';
 
 export type StoreQuantities = Record<string, string>;
+/** The selling price typed for each good sold, by product id. */
+export type StorePrices = Record<string, string>;
 
 const cents = (value: number) => Math.round(value * 100) / 100;
 const quantityText = (value: number) => String(Number(value.toFixed(2)));
@@ -28,14 +32,30 @@ export function storeQuantityProblem(item: KadiwaInventoryItem, text: string) {
   return '';
 }
 
+/** Why the selling price typed for a good cannot be used, or '' (groceries sell at their own price). */
+export function storePriceProblem(item: KadiwaInventoryItem, price = '') {
+  if (!pricedAtSale(item)) return '';
+  const value = price.trim();
+  if (!value) return `Enter the selling price per ${item.unit}.`;
+  if (!MONEY.test(value) || Number(value) <= 0) return 'The selling price must be more than zero, like 60 or 62.50.';
+  return '';
+}
+
+/** Why a store item with this quantity (and, for goods, this price) cannot be sold, or ''. */
+export const storeLineProblem = (item: KadiwaInventoryItem, quantity: string, price = '') =>
+  storeQuantityProblem(item, quantity) || (quantity.trim() ? storePriceProblem(item, price) : '');
+
+/** The price one unit sells at: the price typed for goods, the inventory selling price for groceries. */
+export const storeUnitPrice = (item: KadiwaInventoryItem, price = '') => (pricedAtSale(item) ? Number(price) || 0 : item.price);
+
 /** The products with a quantity typed, and the revenue, cost and net income of those that can be sold (each line rounded, as the sale is saved). */
-export function storeSelection(inventory: KadiwaInventoryItem[], quantities: StoreQuantities) {
+export function storeSelection(inventory: KadiwaInventoryItem[], quantities: StoreQuantities, prices: StorePrices = {}) {
   const byId = new Map(inventory.map((item) => [item.id, item]));
   const selected = Object.entries(quantities)
     .filter(([id, value]) => value.trim() && byId.has(id))
-    .map(([id, value]) => ({ item: byId.get(id) as KadiwaInventoryItem, quantity: value.trim() }));
-  const valid = selected.filter(({ item, quantity }) => !storeQuantityProblem(item, quantity));
-  const revenue = cents(valid.reduce((sum, { item, quantity }) => sum + cents(item.price * Number(quantity)), 0));
+    .map(([id, value]) => ({ item: byId.get(id) as KadiwaInventoryItem, quantity: value.trim(), price: (prices[id] ?? '').trim() }));
+  const valid = selected.filter(({ item, quantity, price }) => !storeLineProblem(item, quantity, price));
+  const revenue = cents(valid.reduce((sum, { item, quantity, price }) => sum + cents(storeUnitPrice(item, price) * Number(quantity)), 0));
   const cost = cents(valid.reduce((sum, { item, quantity }) => sum + cents((item.costPrice ?? 0) * Number(quantity)), 0));
   return { selected, revenue, cost, net: cents(revenue - cost) };
 }
@@ -43,8 +63,9 @@ export function storeSelection(inventory: KadiwaInventoryItem[], quantities: Sto
 /**
  * `query` is the New Sale quick search (lower case): only matching products are shown.
  */
-export function StoreItemsPicker({ inventory, quantities, onChange, showProblems, query }: {
-  inventory: KadiwaInventoryItem[]; quantities: StoreQuantities; onChange: Dispatch<SetStateAction<StoreQuantities>>; showProblems: boolean; query: string;
+export function StoreItemsPicker({ inventory, quantities, onChange, prices, onPriceChange, showProblems, query }: {
+  inventory: KadiwaInventoryItem[]; quantities: StoreQuantities; onChange: Dispatch<SetStateAction<StoreQuantities>>;
+  prices: StorePrices; onPriceChange: Dispatch<SetStateAction<StorePrices>>; showProblems: boolean; query: string;
 }) {
   const [selectedOnly, setSelectedOnly] = useState(false);
   const [kind, setKind] = useState<KadiwaInventoryKind | 'all'>('all');
@@ -52,10 +73,11 @@ export function StoreItemsPicker({ inventory, quantities, onChange, showProblems
   const bothKinds = INVENTORY_KINDS.every((option) => inventory.some((item) => item.kind === option.id));
   // Products that can be sold first, in the inventory's order; sold-out ones and ones without a cost price last.
   const products = useMemo(() => [...inventory].sort((a, b) => Number(!canSell(a)) - Number(!canSell(b))), [inventory]);
-  const { selected, revenue, cost, net } = storeSelection(inventory, quantities);
+  const { selected, revenue, cost, net } = storeSelection(inventory, quantities, prices);
   const shown = products.filter((item) => (!selectedOnly || quantities[item.id]?.trim()) && (!bothKinds || kind === 'all' || item.kind === kind) && (!query || `${productLabel(item)} ${item.id} ${item.category}`.toLowerCase().includes(query)));
 
   const setQuantity = (id: string, value: string) => onChange((current) => ({ ...current, [id]: value }));
+  const setPrice = (id: string, value: string) => onPriceChange((current) => ({ ...current, [id]: value }));
   const step = (item: KadiwaInventoryItem, by: 1 | -1) => {
     const next = Math.min(item.stock, Math.max(0, cents((Number(quantities[item.id]) || 0) + by)));
     setQuantity(item.id, next > 0 ? quantityText(next) : '');
@@ -64,7 +86,7 @@ export function StoreItemsPicker({ inventory, quantities, onChange, showProblems
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-2.5">
-        <p className="text-xs text-gray-500">Taken out of stock and added to Groceries. Net income counts only the markup.</p>
+        <p className="text-xs text-gray-500">Taken out of stock and added to Groceries. Net income counts only the markup. Goods: type the selling price.</p>
         <div className="flex flex-wrap items-center gap-3">
           {bothKinds && (
             <div className="inline-flex rounded-lg bg-gray-100 p-0.5 text-xs font-medium" role="group" aria-label="Show store items of">
@@ -98,10 +120,13 @@ export function StoreItemsPicker({ inventory, quantities, onChange, showProblems
           <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {shown.map((item, index) => {
               const value = quantities[item.id] ?? '';
+              const price = prices[item.id] ?? '';
+              const atSale = pricedAtSale(item);
               const blocked = !canSell(item);
-              const problem = showProblems || Number(value) > item.stock ? storeQuantityProblem(item, value) : '';
-              const sold = value.trim() && !storeQuantityProblem(item, value) ? Number(value) : 0;
-              const lineTotal = sold ? cents(item.price * sold) : 0;
+              // A price typed wrong shows at once; a missing one only when saving.
+              const problem = showProblems || Number(value) > item.stock ? storeLineProblem(item, value, price) : value.trim() && price.trim() ? storePriceProblem(item, price) : '';
+              const sold = value.trim() && !storeLineProblem(item, value, price) ? Number(value) : 0;
+              const lineTotal = sold ? cents(storeUnitPrice(item, price) * sold) : 0;
               const label = productLabel(item);
               return (
                 <li key={item.id} className={`rounded-lg border p-2.5 ${problem ? 'border-red-300 bg-red-50/60' : value.trim() ? 'border-green-300 bg-green-50/60' : 'border-gray-200'} ${blocked ? 'opacity-60' : ''}`}>
@@ -109,7 +134,7 @@ export function StoreItemsPicker({ inventory, quantities, onChange, showProblems
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold text-gray-900" title={label}>{label}</p>
                       <p className="text-xs text-gray-500">
-                        Sells at {peso(item.price)}, {item.costPrice === null ? <span className="font-medium text-red-600">no cost price</span> : <>costs {peso(item.costPrice)}</>} a {item.unit}
+                        {!atSale && <>Sells at {peso(item.price)}, </>}{item.costPrice === null ? <span className="font-medium text-red-600">no cost price</span> : <>{atSale ? 'Costs' : 'costs'} {peso(item.costPrice)}</>} a {item.unit}
                       </p>
                       <p className={`text-xs font-semibold ${item.stock <= 0 ? 'text-red-600' : item.stock <= item.reorderLevel ? 'text-amber-700' : 'text-green-700'}`}>
                         {item.stock <= 0 ? 'Out of stock' : `${item.stock} ${item.unit} left`}{lineTotal > 0 && <span className="font-normal text-gray-600"> · {peso(lineTotal)}</span>}
@@ -121,6 +146,16 @@ export function StoreItemsPicker({ inventory, quantities, onChange, showProblems
                       <button type="button" onClick={() => step(item, 1)} disabled={blocked || Number(value) >= item.stock} className="rounded-md bg-green-700 p-1.5 text-white hover:bg-green-800 disabled:opacity-40" aria-label={`One more ${label}`}><Plus className="h-3.5 w-3.5" /></button>
                     </div>
                   </div>
+                  {atSale && (
+                    <label className="mt-2 flex items-center gap-2 text-xs font-medium text-gray-700">
+                      <span className="shrink-0">Selling price per {item.unit}</span>
+                      <span className="relative min-w-0 flex-1">
+                        <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-gray-400">₱</span>
+                        <input data-field="store-price" inputMode="decimal" value={price} disabled={blocked} onChange={(event) => setPrice(item.id, event.target.value)} placeholder="0.00"
+                          aria-label={`Selling price of ${label} per ${item.unit}`} className={`${FIELD} w-full pl-5 pr-2 tabular-nums ${problem && storePriceProblem(item, price) ? 'border-red-400' : ''}`} />
+                      </span>
+                    </label>
+                  )}
                   {item.costPrice === null && <p className="pt-1 text-xs font-medium text-red-600">Set the cost price with Edit in Store Inventory to sell it.</p>}
                   {problem && <p className="pt-1 text-xs text-red-600">{problem}</p>}
                 </li>

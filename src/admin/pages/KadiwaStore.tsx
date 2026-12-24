@@ -201,7 +201,9 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
     const size = sizeLabel(item);
     return <p className="font-semibold text-gray-900">{item.name}{size && <span className="font-normal text-gray-600"> {size}</span>}</p>;
   };
-  // The cost price with the net income on one unit; a red prompt when an older product has none yet.
+  // Goods have no set selling price (the office types it at each sale): their list shows the cost price only.
+  const pricedAtSale = inventoryKind === 'goods';
+  // The cost price with the net income on one unit (goods: the cost alone); a red prompt when an older product has none yet.
   const costCell = (item: InventoryItem) => {
     const profit = unitProfit(item);
     if (profit === null) {
@@ -212,7 +214,7 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
     return (
       <span className="tabular-nums">
         <span className="md:hidden">Cost </span>{peso(item.costPrice as number)}
-        {' '}<span className={`text-xs ${profit < 0 ? 'text-red-700' : 'text-green-700'}`} title="Net income on one unit sold (selling price − cost price)">({profit < 0 ? '−' : '+'}{peso(Math.abs(profit))})</span>
+        {!pricedAtSale && <>{' '}<span className={`text-xs ${profit < 0 ? 'text-red-700' : 'text-green-700'}`} title="Net income on one unit sold (selling price − cost price)">({profit < 0 ? '−' : '+'}{peso(Math.abs(profit))})</span></>}
       </span>
     );
   };
@@ -340,7 +342,9 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
         <div className="flex flex-col gap-3 border-b border-gray-200 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div>
             <h2 className="text-lg font-bold text-gray-900">{kindName} Inventory</h2>
-            <p className="text-sm text-gray-600">Each {inventoryKind === 'goods' ? 'good' : 'grocery product'} with its size, quantity, selling price and cost price, like the inventory notebook. {inventoryKind === 'goods' ? 'Groceries' : 'Goods'} are kept apart under their own button.</p>
+            <p className="text-sm text-gray-600">{pricedAtSale
+              ? 'Each good with its size, quantity and cost price. The selling price is typed at each sale. Groceries are kept apart under their own button.'
+              : 'Each grocery product with its size, quantity, selling price and cost price, like the inventory notebook. Goods are kept apart under their own button.'}</p>
           </div>
           <div className="relative w-full sm:max-w-xs">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
@@ -389,7 +393,7 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
               </div>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-700">
                 {stockBadge(item)}
-                <span className="tabular-nums">Selling {peso(item.price)}</span>
+                {!pricedAtSale && <span className="tabular-nums">Selling {peso(item.price)}</span>}
                 {costCell(item)}
               </div>
               {canEdit && <div className="flex items-center justify-between gap-2">{restockForm(item)}{editButton(item)}</div>}
@@ -412,7 +416,7 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
                 <th className="px-4 py-3 font-medium">Product</th>
                 <th className="px-4 py-3 font-medium">Category</th>
                 <th className="px-4 py-3 text-right font-medium">Quantity</th>
-                <th className="px-4 py-3 text-right font-medium">Selling Price</th>
+                {!pricedAtSale && <th className="px-4 py-3 text-right font-medium">Selling Price</th>}
                 <th className="px-4 py-3 text-right font-medium">Cost Price</th>
                 <th className="px-4 py-3 text-right font-medium">Total</th>
                 {canEdit && <th className="px-4 py-3 font-medium">Restock</th>}
@@ -428,7 +432,7 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
                   </td>
                   <td className="px-4 py-3 text-gray-700">{item.category}</td>
                   <td className="px-4 py-3 text-right">{stockBadge(item)}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-gray-700">{peso(item.price)}</td>
+                  {!pricedAtSale && <td className="px-4 py-3 text-right tabular-nums text-gray-700">{peso(item.price)}</td>}
                   <td className="px-4 py-3 text-right tabular-nums text-gray-700">{costCell(item)}</td>
                   <td className="px-4 py-3 text-right font-semibold tabular-nums text-gray-900">{peso(lineValue(item))}</td>
                   {canEdit && <td className="px-4 py-3">{restockForm(item)}</td>}
@@ -436,12 +440,12 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
                 </tr>
               ))}
               {!filteredInventory.length && (
-                <tr><td colSpan={canEdit ? 8 : 6} className="px-4 py-10 text-center text-gray-500">{noInventoryText}</td></tr>
+                <tr><td colSpan={(canEdit ? 8 : 6) - (pricedAtSale ? 1 : 0)} className="px-4 py-10 text-center text-gray-500">{noInventoryText}</td></tr>
               )}
             </tbody>
             {filteredInventory.length > 0 && <tfoot>
               <tr className="border-t-2 border-gray-200 bg-gray-50">
-                <td colSpan={5} className="px-4 py-3 text-right text-sm font-medium text-gray-700">{inventoryTotalLabel}</td>
+                <td colSpan={pricedAtSale ? 4 : 5} className="px-4 py-3 text-right text-sm font-medium text-gray-700">{inventoryTotalLabel}</td>
                 <td className="px-4 py-3 text-right font-bold tabular-nums text-gray-900">{peso(filteredInventoryValue)}</td>
                 {canEdit && <td colSpan={2} />}
               </tr>

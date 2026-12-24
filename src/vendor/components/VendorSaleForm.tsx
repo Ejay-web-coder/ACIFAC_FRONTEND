@@ -3,9 +3,9 @@ import { ArrowLeft, Check, ChevronRight, Minus, Plus, Search, Trash2, X } from '
 import { toast } from 'sonner';
 import { submitVendorKadiwaSale, type KadiwaBuyer, type KadiwaGood, type KadiwaInventoryItem, type KadiwaSale } from '../../app/services/authApi';
 import { dateOnlyToday, formatDate } from '../../utils/dateTime';
-import { CATEGORIES, peso, productLabel } from '../../admin/components/kadiwa/InventoryForms';
+import { CATEGORIES, peso, pricedAtSale, productLabel } from '../../admin/components/kadiwa/InventoryForms';
 import { GOODS_UNITS, saleGross } from '../../admin/components/kadiwa/SalesForms';
-import { storeQuantityProblem } from '../../admin/components/kadiwa/StoreItemsPicker';
+import { storeLineProblem, storeUnitPrice } from '../../admin/components/kadiwa/StoreItemsPicker';
 import { MemberPicker, PESOS_PER_POINT, pointsFor } from '../../admin/components/kadiwa/MemberPurchases';
 import { confirmAction } from '../../app/components/common/ConfirmDialog';
 
@@ -36,7 +36,8 @@ function withEggSizes(goods: KadiwaGood[]) {
 
 type Category = KadiwaInventoryItem['category'];
 type GoodLine = { key: number; kind: 'good'; name: string; unit: string; category: Category; price: string; quantity: string };
-type StoreLine = { key: number; kind: 'store'; id: string; quantity: string };
+// price: the selling price typed for a good of the Goods inventory (groceries sell at their own price).
+type StoreLine = { key: number; kind: 'store'; id: string; quantity: string; price?: string };
 type Line = GoodLine | StoreLine;
 interface MemberLine { key: number; member: KadiwaBuyer; amount: string }
 interface ExpenseLine { key: number; description: string; amount: string }
@@ -139,12 +140,12 @@ export function VendorSaleForm({ goods, inventory, onSaved }: { goods: KadiwaGoo
   const amountOf = (line: Line) => {
     if (line.kind === 'good') return MONEY.test(line.price) && QUANTITY.test(line.quantity) ? cents(Number(line.price) * Number(line.quantity)) : 0;
     const item = byId.get(line.id);
-    return item && !storeQuantityProblem(item, line.quantity) ? cents(item.price * Number(line.quantity)) : 0;
+    return item && !storeLineProblem(item, line.quantity, line.price) ? cents(storeUnitPrice(item, line.price) * Number(line.quantity)) : 0;
   };
   const gross = cents(lines.reduce((sum, line) => sum + amountOf(line), 0));
   const storeCost = cents(lines.reduce((sum, line) => {
     const item = line.kind === 'store' ? byId.get(line.id) : undefined;
-    return item && !storeQuantityProblem(item, line.quantity) ? sum + cents((item.costPrice ?? 0) * Number(line.quantity)) : sum;
+    return item && line.kind === 'store' && !storeLineProblem(item, line.quantity, line.price) ? sum + cents((item.costPrice ?? 0) * Number(line.quantity)) : sum;
   }, 0));
   const expensesTotal = cents(expenses.reduce((sum, row) => sum + (Number(row.amount) || 0), 0));
   const net = cents(gross - expensesTotal - storeCost);
@@ -153,7 +154,7 @@ export function VendorSaleForm({ goods, inventory, onSaved }: { goods: KadiwaGoo
 
   const lineName = (line: Line) => (line.kind === 'good' ? titleCase(line.name) : byId.has(line.id) ? productLabel(byId.get(line.id)!) : 'Store item no longer listed');
   const lineUnit = (line: Line) => (line.kind === 'good' ? line.unit : byId.get(line.id)?.unit ?? '');
-  const linePrice = (line: Line) => (line.kind === 'good' ? Number(line.price) || 0 : byId.get(line.id)?.price ?? 0);
+  const linePrice = (line: Line) => (line.kind === 'good' ? Number(line.price) || 0 : byId.has(line.id) ? storeUnitPrice(byId.get(line.id)!, line.price) : 0);
 
   const focusSearch = () => window.setTimeout(() => searchBox.current?.focus(), 0);
   const changeSearch = (value: string) => { setSearch(value); setPicked(null); setCustom(null); setError(''); };
@@ -196,8 +197,8 @@ export function VendorSaleForm({ goods, inventory, onSaved }: { goods: KadiwaGoo
     event.preventDefault();
     if (saving) return;
     if (!lines.length && !expenses.length) { setError('Add the goods sold, or an expense.'); return; }
-    const badStore = lines.find((line) => line.kind === 'store' && (!byId.has(line.id) || storeQuantityProblem(byId.get(line.id)!, line.quantity)));
-    if (badStore) { setError(`${lineName(badStore)}: ${byId.has((badStore as StoreLine).id) ? storeQuantityProblem(byId.get((badStore as StoreLine).id)!, badStore.quantity) : 'remove it from the sale.'}`); return; }
+    const badStore = lines.find((line): line is StoreLine => line.kind === 'store' && (!byId.has(line.id) || Boolean(storeLineProblem(byId.get(line.id)!, line.quantity, line.price))));
+    if (badStore) { setError(`${lineName(badStore)}: ${byId.has(badStore.id) ? storeLineProblem(byId.get(badStore.id)!, badStore.quantity, badStore.price) : 'remove it from the sale.'}`); return; }
     if (membersSpent > gross + 0.001) { setError(`The member purchases (${peso(membersSpent)}) are more than the goods sold (${peso(gross)}).`); return; }
     setSaving(true);
     try {
@@ -205,7 +206,7 @@ export function VendorSaleForm({ goods, inventory, onSaved }: { goods: KadiwaGoo
       const response = await submitVendorKadiwaSale({
         saleDate: dateOnlyToday(),
         goods: goodsLines.map((line) => ({ name: line.name, unit: line.unit, category: line.category, price: line.price, quantity: line.quantity, amount: amountOf(line).toFixed(2) })),
-        items: lines.filter((line): line is StoreLine => line.kind === 'store').map((line) => ({ inventoryId: line.id, quantity: line.quantity })),
+        items: lines.filter((line): line is StoreLine => line.kind === 'store').map((line) => ({ inventoryId: line.id, quantity: line.quantity, ...(line.price ? { price: line.price } : {}) })),
         expenses: expenses.map((row) => ({ description: row.description, amount: row.amount })),
         memberPurchases: members.map((row) => ({ memberId: row.member.id, amount: row.amount })),
       });
@@ -277,7 +278,7 @@ export function VendorSaleForm({ goods, inventory, onSaved }: { goods: KadiwaGoo
           <ul className="divide-y divide-gray-100 border-t border-gray-100 md:border-t-0">
             {lines.map((line) => {
               const unit = lineUnit(line);
-              const problem = line.kind === 'store' ? (byId.has(line.id) ? storeQuantityProblem(byId.get(line.id)!, line.quantity) : 'No longer in the store inventory: remove it.') : '';
+              const problem = line.kind === 'store' ? (byId.has(line.id) ? storeLineProblem(byId.get(line.id)!, line.quantity, line.price) : 'No longer in the store inventory: remove it.') : '';
               return (
                 <li key={line.key} className={`${line.key === lastKey ? 'bg-green-50/70' : ''}`}>
                   <div className="grid grid-cols-[minmax(0,1fr)_auto_2.5rem] items-center gap-3 px-4 py-3 md:grid-cols-[minmax(0,1fr)_10rem_7rem_8rem_2.5rem] md:gap-4 md:px-6">
@@ -397,15 +398,17 @@ export function VendorSaleForm({ goods, inventory, onSaved }: { goods: KadiwaGoo
 function ItemEditor({ product, existing, matchText, onSave }: { product: Product; existing: Line | null; matchText: string; onSave: (line: Omit<GoodLine, 'key'> | Omit<StoreLine, 'key'>) => void }) {
   const store = product.kind === 'store' ? product.item : null;
   const good = product.kind === 'good' ? product : null;
+  // Goods of the store inventory: the vendor types the selling price.
+  const atSale = store ? pricedAtSale(store) : false;
   const [unit, setUnit] = useState(existing?.kind === 'good' ? existing.unit : good?.unit ?? '');
   const [category, setCategory] = useState<Category>(existing?.kind === 'good' ? existing.category : good?.category ?? 'Other');
-  const [price, setPrice] = useState(existing?.kind === 'good' ? existing.price : good?.price ?? '');
+  const [price, setPrice] = useState(existing?.kind === 'good' ? existing.price : existing?.kind === 'store' ? existing.price ?? '' : good?.price ?? '');
   const [quantity, setQuantity] = useState(existing?.quantity ?? '1');
   const [problem, setProblem] = useState('');
   const name = good ? titleCase(good.name) : productLabel(store!);
   // The good's own unit first, then kilo and piece; other goods can be sold in any unit.
   const units = good?.custom ? GOODS_UNITS : [...new Set([good?.unit, unit, 'KILO', 'PC'].filter((value): value is string => Boolean(value)))];
-  const priceValue = store ? store.price : Number(price) || 0;
+  const priceValue = store && !atSale ? store.price : Number(price) || 0;
   const amount = MONEY.test(price.trim() || String(priceValue)) && QUANTITY.test(quantity.trim()) ? cents(priceValue * Number(quantity)) : 0;
   const stepBy = (by: 1 | -1) => {
     const next = Math.max(1, Math.floor(Number(quantity) || 0) + by);
@@ -415,9 +418,9 @@ function ItemEditor({ product, existing, matchText, onSave }: { product: Product
   const save = () => {
     const qty = quantity.trim();
     if (store) {
-      const why = storeQuantityProblem(store, qty) || (!qty ? 'Enter how many were sold.' : '');
+      const why = (!qty ? 'Enter how many were sold.' : '') || storeLineProblem(store, qty, price);
       if (why) { setProblem(why); return; }
-      onSave({ kind: 'store', id: store.id, quantity: qty });
+      onSave({ kind: 'store', id: store.id, quantity: qty, ...(atSale ? { price: price.trim() } : {}) });
       return;
     }
     if (!MONEY.test(price.trim()) || Number(price) <= 0) { setProblem('Enter the price, like 400 or 12.50.'); return; }
@@ -459,7 +462,7 @@ function ItemEditor({ product, existing, matchText, onSave }: { product: Product
           {unitPicker}
         </div>
         <label className="block min-w-0 text-sm font-medium text-gray-700">{priceLabel}
-          {store ? <p className="mt-1.5 flex h-12 items-center rounded-xl border border-gray-200 bg-white px-4 text-base tabular-nums text-gray-900">{peso(store.price)}</p> : (
+          {store && !atSale ? <p className="mt-1.5 flex h-12 items-center rounded-xl border border-gray-200 bg-white px-4 text-base tabular-nums text-gray-900">{peso(store.price)}</p> : (
             <span className="relative mt-1.5 block">
               <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gray-500">₱</span>
               <input inputMode="decimal" value={price} onChange={(event) => { setPrice(event.target.value); setProblem(''); }} placeholder="0.00" className={`${BOX} pl-9 pr-3 text-lg font-semibold`} />

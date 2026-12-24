@@ -52,6 +52,9 @@ export const unitProfit = (item: Pick<KadiwaInventoryItem, 'price' | 'costPrice'
 
 const quantity = (value: number) => trimNumber(value);
 
+/** Goods have no set selling price: the office types it at each sale. Only their cost price is kept. */
+export const pricedAtSale = (item: Pick<KadiwaInventoryItem, 'kind'>) => item.kind === 'goods';
+
 interface SheetRow { key: number; name: string; sizeValue: string; sizeUnit: KadiwaSizeUnit; unit: string; stock: string; price: string; costPrice: string }
 
 const blankRow = (key: number, from?: SheetRow): SheetRow => ({ key, name: '', sizeValue: '', sizeUnit: from?.sizeUnit ?? 'g', unit: from?.unit ?? 'pc', stock: '', price: '', costPrice: '' });
@@ -62,12 +65,12 @@ const rowTotal = (row: SheetRow) => {
   return Number.isFinite(count) && Number.isFinite(each) ? Math.round(count * each * 100) / 100 : 0;
 };
 
-function rowProblems(row: SheetRow) {
+function rowProblems(row: SheetRow, kind: KadiwaInventoryKind) {
   const problems: string[] = [];
   if (!row.name.trim()) problems.push('Enter the product.');
   if (row.sizeValue.trim() && (!SIZE.test(row.sizeValue.trim()) || Number(row.sizeValue) <= 0)) problems.push('The size must be a number like 150 or 1.5.');
   if (!MONEY.test(row.stock.trim())) problems.push('Enter the quantity (up to two decimals).');
-  if (!MONEY.test(row.price.trim())) problems.push('Enter the selling price.');
+  if (kind !== 'goods' && !MONEY.test(row.price.trim())) problems.push('Enter the selling price.');
   if (!row.costPrice.trim()) problems.push('Enter the cost price.');
   else if (!MONEY.test(row.costPrice.trim())) problems.push('The cost price must be an amount like 35 or 35.50.');
   return problems;
@@ -118,7 +121,10 @@ export function AddInventorySheet({ branches, defaultBranchId, kind: shownKind, 
 
   const filled = rows.filter((row) => !isBlank(row));
   const total = filled.reduce((sum, row) => sum + rowTotal(row), 0);
-  const problems = new Map(rows.map((row) => [row.key, isBlank(row) ? [] : rowProblems(row)]));
+  const problems = new Map(rows.map((row) => [row.key, isBlank(row) ? [] : rowProblems(row, kind)]));
+  // Goods: no selling price column (it is typed at each sale).
+  const goods = kind === 'goods';
+  const columns = goods ? 'lg:grid-cols-[2rem_minmax(0,2.4fr)_minmax(0,1.5fr)_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_2.25rem]' : 'lg:grid-cols-[2rem_minmax(0,2.4fr)_minmax(0,1.5fr)_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_2.25rem]';
   const reorderOk = MONEY.test(reorderLevel.trim());
 
   const update = (key: number, field: keyof Omit<SheetRow, 'key'>, value: string) => {
@@ -167,14 +173,14 @@ export function AddInventorySheet({ branches, defaultBranchId, kind: shownKind, 
     if (saving) return;
     setShowProblems(true);
     if (!filled.length) { setServerError('Type at least one product.'); return; }
-    if (!reorderOk || filled.some((row) => rowProblems(row).length)) { setServerError('Fix the lines marked in red.'); return; }
+    if (!reorderOk || filled.some((row) => rowProblems(row, kind).length)) { setServerError('Fix the lines marked in red.'); return; }
     // Blank lines are dropped first, so "Row 3" from the server is line 3 here.
     setRows(filled);
     setSaving(true);
     try {
       const response = await createKadiwaInventory(filled.map((row): KadiwaInventoryInput => ({
         name: row.name.trim(), category, sizeValue: row.sizeValue.trim(), sizeUnit: row.sizeValue.trim() ? row.sizeUnit : '',
-        unit: row.unit, stock: row.stock.trim(), price: row.price.trim(), costPrice: row.costPrice.trim(), reorderLevel: reorderLevel.trim(),
+        unit: row.unit, stock: row.stock.trim(), price: goods ? '' : row.price.trim(), costPrice: row.costPrice.trim(), reorderLevel: reorderLevel.trim(),
       })), branchId, kind);
       writeDraft(null);
       toast.success(`${response.items.length} ${response.items.length === 1 ? 'product' : 'products'} added to ${label}`, { description: `Inventory value ${peso(response.items.reduce((sum, item) => sum + lineValue(item), 0))}` });
@@ -192,7 +198,9 @@ export function AddInventorySheet({ branches, defaultBranchId, kind: shownKind, 
         <div className="flex items-start justify-between gap-3 border-b border-gray-200 px-4 py-3 sm:px-6">
           <div className="min-w-0">
             <h2 id="add-inventory-title" className="text-lg font-bold text-gray-900">Add {label} Inventory</h2>
-            <p className="text-sm text-gray-600">One line per product, like the inventory notebook: product, size, quantity, selling price and cost price. The total is quantity × cost price.</p>
+            <p className="text-sm text-gray-600">{goods
+              ? 'One line per good: product, size, quantity and cost price. The selling price is typed at each sale. The total is quantity × cost price.'
+              : 'One line per product, like the inventory notebook: product, size, quantity, selling price and cost price. The total is quantity × cost price.'}</p>
           </div>
           <button type="button" onClick={close} className="rounded-lg p-2 text-gray-500 hover:bg-gray-100" aria-label="Close add inventory"><X className="h-5 w-5" /></button>
         </div>
@@ -229,8 +237,8 @@ export function AddInventorySheet({ branches, defaultBranchId, kind: shownKind, 
         </div>
 
         <div className="flex-1 overflow-y-auto px-2 py-3 sm:px-4">
-          <div className="hidden grid-cols-[2rem_minmax(0,2.4fr)_minmax(0,1.5fr)_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_2.25rem] gap-2 px-2 pb-2 text-xs font-medium uppercase text-gray-500 lg:grid">
-            <span>#</span><span>Product</span><span>Size</span><span>Quantity</span><span>Selling Price</span><span>Cost Price</span><span className="text-right">Total</span><span />
+          <div className={`hidden ${columns} gap-2 px-2 pb-2 text-xs font-medium uppercase text-gray-500 lg:grid`}>
+            <span>#</span><span>Product</span><span>Size</span><span>Quantity</span>{!goods && <span>Selling Price</span>}<span>Cost Price</span><span className="text-right">Total</span><span />
           </div>
           <ol className="space-y-2">
             {rows.map((row, index) => {
@@ -238,7 +246,7 @@ export function AddInventorySheet({ branches, defaultBranchId, kind: shownKind, 
               const bad = (text: string) => rowErrors.some((problem) => problem.includes(text));
               return (
                 <li key={row.key} className={`rounded-xl border p-2 lg:border-0 lg:p-0 ${rowErrors.length ? 'border-red-200 bg-red-50/40' : 'border-gray-200'}`}>
-                  <div className="grid grid-cols-2 gap-2 lg:grid-cols-[2rem_minmax(0,2.4fr)_minmax(0,1.5fr)_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_2.25rem] lg:items-center lg:px-2">
+                  <div className={`grid grid-cols-2 gap-2 ${columns} lg:items-center lg:px-2`}>
                     <span className="col-span-2 text-xs font-semibold text-gray-500 lg:col-span-1 lg:text-sm">{index + 1}</span>
                     <Cell label="Product" className="col-span-2 lg:col-span-1">
                       <input id={`inventory-row-${row.key}-name`} data-row={row.key} autoFocus={row.key === focusKey} value={row.name} onChange={(event) => update(row.key, 'name', event.target.value)} maxLength={200} placeholder="e.g. Century Tuna" className={`${INPUT} ${bad('product') ? 'border-red-400' : ''}`} />
@@ -259,9 +267,11 @@ export function AddInventorySheet({ branches, defaultBranchId, kind: shownKind, 
                         </select>
                       </div>
                     </Cell>
-                    <Cell label="Selling Price">
-                      <input data-row={row.key} inputMode="decimal" value={row.price} onChange={(event) => update(row.key, 'price', event.target.value)} placeholder="0.00" aria-label={`Selling price of line ${index + 1}`} className={`${INPUT} ${bad('selling price') ? 'border-red-400' : ''}`} />
-                    </Cell>
+                    {!goods && (
+                      <Cell label="Selling Price">
+                        <input data-row={row.key} inputMode="decimal" value={row.price} onChange={(event) => update(row.key, 'price', event.target.value)} placeholder="0.00" aria-label={`Selling price of line ${index + 1}`} className={`${INPUT} ${bad('selling price') ? 'border-red-400' : ''}`} />
+                      </Cell>
+                    )}
                     <Cell label="Cost Price">
                       <input data-row={row.key} inputMode="decimal" value={row.costPrice} onChange={(event) => update(row.key, 'costPrice', event.target.value)} placeholder="0.00" aria-label={`Cost price of line ${index + 1}`} className={`${INPUT} ${bad('cost price') ? 'border-red-400' : ''}`} />
                     </Cell>
@@ -306,15 +316,17 @@ export function EditInventoryItem({ item, onClose, onSaved }: { item: KadiwaInve
   const [openedStock] = useState(quantity(item.stock));
   const [values, setValues] = useState({
     name: item.name, kind: item.kind, category: item.category, sizeValue: item.sizeValue === null ? '' : trimNumber(item.sizeValue), sizeUnit: (item.sizeUnit ?? 'g') as KadiwaSizeUnit,
-    unit: item.unit, stock: openedStock, price: item.price.toFixed(2), costPrice: item.costPrice === null ? '' : item.costPrice.toFixed(2), reorderLevel: quantity(item.reorderLevel),
+    unit: item.unit, stock: openedStock, price: pricedAtSale(item) && !item.price ? '' : item.price.toFixed(2), costPrice: item.costPrice === null ? '' : item.costPrice.toFixed(2), reorderLevel: quantity(item.reorderLevel),
   });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const set = (field: keyof typeof values, value: string) => { setValues((current) => ({ ...current, [field]: value })); setError(''); };
   const countUnits = COUNT_UNITS.includes(item.unit) ? COUNT_UNITS : [item.unit, ...COUNT_UNITS];
   const stockChanged = values.stock.trim() !== openedStock;
+  // Goods (as the form now says) keep only the cost price; the selling price is typed at each sale.
+  const goods = values.kind === 'goods';
   const preview = Number(values.stock) * Number(values.costPrice.trim() ? values.costPrice : values.price);
-  const margin = MONEY.test(values.price.trim()) && MONEY.test(values.costPrice.trim()) ? Math.round((Number(values.price) - Number(values.costPrice)) * 100) / 100 : Number.NaN;
+  const margin = !goods && MONEY.test(values.price.trim()) && MONEY.test(values.costPrice.trim()) ? Math.round((Number(values.price) - Number(values.costPrice)) * 100) / 100 : Number.NaN;
 
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
@@ -328,7 +340,7 @@ export function EditInventoryItem({ item, onClose, onSaved }: { item: KadiwaInve
     if (!values.name.trim()) return setError('Enter the product name.');
     if (values.sizeValue.trim() && (!SIZE.test(values.sizeValue.trim()) || Number(values.sizeValue) <= 0)) return setError('The size must be a number like 150 or 1.5.');
     if (!MONEY.test(values.stock.trim())) return setError('The quantity must be zero or more, with up to two decimals.');
-    if (!MONEY.test(values.price.trim())) return setError('Enter the selling price.');
+    if (!goods && !MONEY.test(values.price.trim())) return setError('Enter the selling price.');
     if (!values.costPrice.trim()) return setError('Enter the cost price.');
     if (!MONEY.test(values.costPrice.trim())) return setError('The cost price must be an amount like 35 or 35.50.');
     if (!MONEY.test(values.reorderLevel.trim())) return setError('The low-stock level must be zero or more.');
@@ -336,7 +348,7 @@ export function EditInventoryItem({ item, onClose, onSaved }: { item: KadiwaInve
     try {
       const response = await updateKadiwaInventory(item.id, {
         name: values.name.trim(), kind: values.kind, category: values.category, sizeValue: values.sizeValue.trim(), sizeUnit: values.sizeValue.trim() ? values.sizeUnit : '',
-        unit: values.unit, price: values.price.trim(), costPrice: values.costPrice.trim(), reorderLevel: values.reorderLevel.trim(),
+        unit: values.unit, price: goods ? '' : values.price.trim(), costPrice: values.costPrice.trim(), reorderLevel: values.reorderLevel.trim(),
         ...(stockChanged ? { stock: values.stock.trim(), expectedStock: openedStock } : {}),
       });
       const movedTo = response.item.kind !== item.kind ? `Moved to ${kindLabel(response.item.kind)}.` : '';
@@ -381,8 +393,8 @@ export function EditInventoryItem({ item, onClose, onSaved }: { item: KadiwaInve
             </div>
           </Field>
           <Field label="Low stock at"><input inputMode="decimal" value={values.reorderLevel} onChange={(event) => set('reorderLevel', event.target.value)} className={INPUT} /></Field>
-          <Field label={`Selling price per ${values.unit}`}><input inputMode="decimal" value={values.price} onChange={(event) => set('price', event.target.value)} className={INPUT} /></Field>
-          <Field label={`Cost price per ${values.unit}`}><input inputMode="decimal" value={values.costPrice} onChange={(event) => set('costPrice', event.target.value)} className={INPUT} /></Field>
+          {!goods && <Field label={`Selling price per ${values.unit}`}><input inputMode="decimal" value={values.price} onChange={(event) => set('price', event.target.value)} className={INPUT} /></Field>}
+          <Field label={`Cost price per ${values.unit}`} hint={goods ? 'Goods: the selling price is typed at each sale.' : undefined}><input inputMode="decimal" value={values.costPrice} onChange={(event) => set('costPrice', event.target.value)} className={INPUT} /></Field>
           <p className="rounded-xl bg-gray-50 px-3 py-2 text-sm text-gray-700 sm:col-span-2">Total: <strong className="tabular-nums">{Number.isFinite(preview) ? peso(Math.round(preview * 100) / 100) : ''}</strong> <span className="text-gray-500">(quantity × cost price)</span>
             {Number.isFinite(margin) && <span className="block text-gray-600">Net income per {values.unit} sold: <strong className={`tabular-nums ${margin < 0 ? 'text-red-700' : 'text-green-700'}`}>{peso(margin)}</strong> (selling price − cost price)</span>}
           </p>

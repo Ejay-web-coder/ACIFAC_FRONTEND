@@ -1374,7 +1374,7 @@ export async function fetchKadiwaSales(from: string, to: string, overall = false
 }
 
 // The New Sale form sends `expenses` (their sum is the sale's expenses); Sell Products sends `totalExpenses`.
-export async function createKadiwaSale(payload: { branchId?: number; sellerName?: string; saleDate: string; goods: KadiwaSaleGoodInput[]; items: Array<{ inventoryId: string; quantity: string }>; expenses?: Array<{ description: string; amount: string }>; totalExpenses?: string; memberPurchases?: Array<{ memberId: number; amount: string }> }) {
+export async function createKadiwaSale(payload: { branchId?: number; sellerName?: string; saleDate: string; goods: KadiwaSaleGoodInput[]; items: Array<{ inventoryId: string; quantity: string; price?: string }>; expenses?: Array<{ description: string; amount: string }>; totalExpenses?: string; memberPurchases?: Array<{ memberId: number; amount: string }> }) {
   const data = await apiPost<{ sale: Record<string, unknown> }>('/api/kadiwa/sales', payload);
   return { sale: mapSale(data.sale) };
 }
@@ -1403,7 +1403,7 @@ export async function fetchVendorKadiwa() {
 }
 
 // Store items leave the stock when the sale is sent; a rejected sale puts them back.
-export async function submitVendorKadiwaSale(payload: { saleDate: string; goods: KadiwaSaleGoodInput[]; items: Array<{ inventoryId: string; quantity: string }>; expenses: Array<{ description: string; amount: string }>; memberPurchases: Array<{ memberId: number; amount: string }> }) {
+export async function submitVendorKadiwaSale(payload: { saleDate: string; goods: KadiwaSaleGoodInput[]; items: Array<{ inventoryId: string; quantity: string; price?: string }>; expenses: Array<{ description: string; amount: string }>; memberPurchases: Array<{ memberId: number; amount: string }> }) {
   const data = await apiPost<{ sale: Record<string, unknown> }>('/api/vendor/kadiwa/sales', payload);
   return { sale: mapSale(data.sale) };
 }

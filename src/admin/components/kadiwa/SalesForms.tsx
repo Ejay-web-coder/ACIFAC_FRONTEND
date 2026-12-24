@@ -7,8 +7,8 @@ import {
   type KadiwaGood, type KadiwaInventoryItem, type KadiwaSale, type KadiwaSaleExpense, type KadiwaSaleGoodInput, type KadiwaSalesLine, type KadiwaSalesReport, type KadiwaBranch, type KadiwaBranchFilter,
 } from '../../../app/services/authApi';
 import { addDateOnlyDays, dateOnlyToday, formatDate, formatTime } from '../../../utils/dateTime';
-import { CATEGORIES, peso, productLabel } from './InventoryForms';
-import { StoreItemsPicker, storeQuantityProblem, storeSelection, type StoreQuantities } from './StoreItemsPicker';
+import { CATEGORIES, peso, pricedAtSale, productLabel } from './InventoryForms';
+import { StoreItemsPicker, storeLineProblem, storeSelection, type StorePrices, type StoreQuantities } from './StoreItemsPicker';
 import { MemberPurchaseList, MemberPurchasesInput, memberPurchaseProblem, memberPurchaseTyped, pointsFor, type MemberPurchaseRow } from './MemberPurchases';
 import { confirmAction } from '../../../app/components/common/ConfirmDialog';
 
@@ -48,7 +48,7 @@ const GOODS_GRID = 'grid-cols-[minmax(0,1.6fr)_6.5rem_7rem_6rem_7.5rem_2rem]';
 /** "SIBUYAS / BAWANG" -> "Sibuyas / bawang" */
 const sentence = (text: string) => (text ? text.charAt(0).toUpperCase() + text.slice(1).toLowerCase() : text);
 interface ExpenseRow { key: number; description: string; amount: string }
-interface SaleDraft { saleDate: string; rows: SaleRow[]; store: StoreQuantities; expenses: ExpenseRow[]; members?: MemberPurchaseRow[] }
+interface SaleDraft { saleDate: string; rows: SaleRow[]; store: StoreQuantities; storePrices?: StorePrices; expenses: ExpenseRow[]; members?: MemberPurchaseRow[] }
 
 // Offered when typing what an expense was for; anything else can be typed.
 const EXPENSE_KINDS = ['Transportation', 'Plastic bags', 'Ice', 'Labor', 'Load / communication', 'Stall rental', 'Electricity', 'Water', 'Meals', 'None'];
@@ -90,7 +90,8 @@ function readSaleDraft(key = DRAFT_KEY): SaleDraft | null {
     const store: StoreQuantities = Array.isArray(saved.store)
       ? Object.fromEntries((saved.store as Array<{ inventoryId?: string; quantity?: string }>).filter((row) => row.inventoryId).map((row) => [row.inventoryId as string, String(row.quantity ?? '')]))
       : saved.store && typeof saved.store === 'object' ? saved.store : {};
-    return { ...saved, store, expenses };
+    const storePrices: StorePrices = saved.storePrices && typeof saved.storePrices === 'object' ? saved.storePrices : {};
+    return { ...saved, store, storePrices, expenses };
   } catch {
     return null;
   }
@@ -120,6 +121,8 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
   const [saleDate, setSaleDate] = useState(draft?.saleDate ?? dateOnlyToday());
   const [rows, setRows] = useState<SaleRow[]>(() => draft?.rows ?? rowsFromGoods(goods));
   const [store, setStore] = useState<StoreQuantities>(draft?.store ?? {});
+  // The selling price typed for each good (Goods inventory) sold.
+  const [storePrices, setStorePrices] = useState<StorePrices>(draft?.storePrices ?? {});
   const [expenses, setExpenses] = useState<ExpenseRow[]>(() => draft?.expenses ?? [blankExpense(1)]);
   const expenseKey = useRef(Math.max(1, ...(draft?.expenses ?? []).map((row) => row.key)) + 1);
   // The members who bought today, for their Kadiwa points.
@@ -139,12 +142,13 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
   const [keepKeys, setKeepKeys] = useState<Set<number>>(() => new Set());
   const [printing, setPrinting] = useState(false);
 
-  useEffect(() => { writeSaleDraft({ saleDate, rows, store, expenses, members }); }, [saleDate, rows, store, expenses, members]);
+  useEffect(() => { writeSaleDraft({ saleDate, rows, store, storePrices, expenses, members }); }, [saleDate, rows, store, storePrices, expenses, members]);
 
   const filled = rows.filter(isFilled);
   const goodsTotal = filled.reduce((sum, row) => sum + (validMoney(row.amount) ? Number(row.amount) : 0), 0);
-  const { selected: storeSelected, revenue: storeTotal, cost: storeCost } = storeSelection(inventory, store);
+  const { selected: storeSelected, revenue: storeTotal, cost: storeCost } = storeSelection(inventory, store, storePrices);
   const changeStore = (update: Parameters<typeof setStore>[0]) => { setError(''); setStore(update); };
+  const changeStorePrices = (update: Parameters<typeof setStorePrices>[0]) => { setError(''); setStorePrices(update); };
   const gross = Math.round((goodsTotal + storeTotal) * 100) / 100;
   // The expenses typed (blank lines are left out) and their total.
   const expenseLines = expenses.filter(expenseTyped);
@@ -199,6 +203,7 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
   const reset = () => {
     setRows(rowsFromGoods(goods));
     setStore({});
+    setStorePrices({});
     setExpenses([blankExpense(expenseKey.current++)]);
     setMembers([{ key: memberKey.current++, member: null, amount: '' }]);
     setShowProblems(false);
@@ -240,8 +245,8 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
     if (saving) return;
     setShowProblems(true);
     if (!saleDate || saleDate > today) { setError('Enter the date of the sales (not a future date).'); return; }
-    const storeProblem = storeSelected.find(({ item, quantity }) => storeQuantityProblem(item, quantity));
-    if (storeProblem) { setTab('store'); setError(`${productLabel(storeProblem.item)}: ${storeQuantityProblem(storeProblem.item, storeProblem.quantity)}`); return; }
+    const storeProblem = storeSelected.find(({ item, quantity, price }) => storeLineProblem(item, quantity, price));
+    if (storeProblem) { setTab('store'); setError(`${productLabel(storeProblem.item)}: ${storeLineProblem(storeProblem.item, storeProblem.quantity, storeProblem.price)}`); return; }
     if (!filled.length && !storeSelected.length) { setTab('goods'); setError('Enter the amount of at least one good sold, or the quantity of a store item.'); return; }
     const bad = filled.find((row) => rowProblem(row));
     if (bad) { setTab('goods'); setGoodsFilter('all'); setError(`${bad.name.trim() || 'A new good'}: ${rowProblem(bad)}`); return; }
@@ -263,7 +268,7 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
           // The server works out the quantity from the amount when only the amount was typed.
           quantity: row.typed === 'quantity' ? row.quantity.trim() : '', amount: row.amount.trim(),
         })),
-        items: storeSelected.map(({ item, quantity }) => ({ inventoryId: item.id, quantity })),
+        items: storeSelected.map(({ item, quantity, price }) => ({ inventoryId: item.id, quantity, ...(pricedAtSale(item) ? { price } : {}) })),
         memberPurchases: memberLines.map((row) => ({ memberId: row.member!.id, amount: row.amount.trim() })),
       });
       writeSaleDraft(null);
@@ -472,7 +477,7 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
                 })}
               </div>
               {tab === 'goods' && goodsPanel}
-              {tab === 'store' && <StoreItemsPicker inventory={inventory} quantities={store} onChange={changeStore} showProblems={showProblems} query={query} />}
+              {tab === 'store' && <StoreItemsPicker inventory={inventory} quantities={store} onChange={changeStore} prices={storePrices} onPriceChange={changeStorePrices} showProblems={showProblems} query={query} />}
               {tab === 'members' && <MemberPurchasesInput rows={members} onChange={changeMember} onAdd={addMember} onRemove={removeMember} showProblems={showProblems} salesTotal={gross} />}
               {tab === 'expenses' && expensesPanel}
             </div>
