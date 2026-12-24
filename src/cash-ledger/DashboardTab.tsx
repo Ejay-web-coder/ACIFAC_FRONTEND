@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { ArrowDownCircle, ArrowUpCircle, CirclePlus, Landmark, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { StatCard } from '../app/components/common/UiKit';
+import { CashInBankCard } from './CashInBankCard';
 import { useCashLedger } from './CashLedgerContext';
 import { MONTHS, monthlySummary, orderedCategories, periodBalances, periodLabel, rowsInPeriod, sumCredit, sumDebit, totalsByCategory, type Period } from './calc';
 import { downloadWorkbook, printDocument, type XCell } from './exportFile';
@@ -93,6 +94,8 @@ export function DashboardTab() {
         <StatCard label="Total disbursements" value={formatAmount(disbursements)} icon={ArrowUpCircle} tone="warning" loading={loading} detail={`${inPeriod.filter((row) => row.credit).length} disbursements · ${label}`} />
         <StatCard label={isYear ? 'Current balance' : `Balance at end of ${MONTHS[(period as { month: number }).month - 1]}`} value={formatAmount(closing)} icon={Wallet} tone="dark" loading={loading} detail={closing < 0 ? 'Below zero' : undefined} />
       </div>
+
+      <CashInBankCard key={year?.id ?? 0} />
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
         <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-[var(--shadow-card)]">

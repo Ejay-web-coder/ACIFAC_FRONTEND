@@ -1,4 +1,4 @@
-// Cash in bank: a small card on the Ledger tab. Clicking it opens the amount
+// Cash in bank: a small card on the Cash Ledger dashboard. Clicking it opens the amount
 // box; the amount is saved with the year on the server. It is a figure kept
 // beside the cash book, not an entry: no balance or total includes it.
 import { useState, type FormEvent } from 'react';
