@@ -10,6 +10,8 @@ export interface LedgerYear {
   id: number;
   year: number;
   beginningBalance: string;
+  /** The ending balance of the year before, kept in step (false: typed in, or the first year). */
+  beginningCarried?: boolean;
   isClosed: boolean;
   entryCount: number;
   receipts: string;
@@ -112,8 +114,9 @@ export interface LedgerIncome {
   years: number[];
 }
 export const fetchLedgerIncome = async (year?: number) => (await apiGet<Ok<LedgerIncome>>(`${BASE}/income${year ? `?year=${year}` : ''}`)).data;
+// beginningBalance '': the ending balance of the year before, carried (kept in step).
 export const addYear = (year: number, beginningBalance: string) => apiPost<Ok<LedgerYear>>(`${BASE}/years`, { year, beginningBalance });
-export const updateYear = (id: number, changes: { beginningBalance?: string; isClosed?: boolean }) => apiPatch<Ok<LedgerYear>>(`${BASE}/years/${id}`, changes);
+export const updateYear = (id: number, changes: { beginningBalance?: string; beginningCarried?: boolean; isClosed?: boolean }) => apiPatch<Ok<LedgerYear>>(`${BASE}/years/${id}`, changes);
 export const saveCashInBank = (id: number, cashInBank: string | null) => apiPut<Ok<LedgerYear>>(`${BASE}/years/${id}/cash-in-bank`, { cashInBank });
 export const removeYear = (id: number) => apiDelete<Ok<null>>(`${BASE}/years/${id}`);
 

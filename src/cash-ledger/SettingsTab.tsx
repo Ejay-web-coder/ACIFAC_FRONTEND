@@ -68,8 +68,10 @@ function YearsSection() {
     const cents = parseCents(beginning);
     if (!Number.isInteger(year) || year < 2000 || year > 2100) { toast.error('Enter a year from 2000 to 2100.'); return; }
     if (cents === null) { toast.error('Enter the beginning balance as an amount.'); return; }
+    // Left as filled in: carried, so it follows the ending balance of the year before.
+    const carried = beginningTyped === null && previous !== null;
     const ok = await run(async () => {
-      const result = await addYear(year, centsToText(cents));
+      const result = await addYear(year, carried ? '' : centsToText(cents));
       selectYear(result.data.id);
       return result;
     }, 'Unable to add the year.');
@@ -80,6 +82,14 @@ function YearsSection() {
     const cents = parseCents(editing?.value ?? '');
     if (cents === null) { toast.error('Enter the beginning balance as an amount.'); return; }
     if (await run(() => updateYear(item.id, { beginningBalance: centsToText(cents) }), 'Unable to save the beginning balance.')) setEditing(null);
+  };
+
+  // The year before `item` in the ledger, whose ending balance a carried beginning balance follows.
+  const yearBefore = (item: LedgerYear) => years.filter((other) => other.year < item.year).sort((a, b) => b.year - a.year)[0] ?? null;
+  const carry = async (item: LedgerYear) => {
+    const before = yearBefore(item);
+    if (!before) return;
+    await run(() => updateYear(item.id, { beginningCarried: true }), 'Unable to change the beginning balance.');
   };
 
   const toggleClosed = async (item: LedgerYear) => {
@@ -100,7 +110,10 @@ function YearsSection() {
     <section className={card}>
       <header className="border-b border-gray-100 px-4 py-3 sm:px-5">
         <h2 className="text-base font-semibold text-gray-900">Years</h2>
-        <p className="text-sm text-gray-500">Each year starts from its beginning balance. A closed year&apos;s entries are locked.</p>
+        <p className="text-sm text-gray-500">
+          The ending balance of a year is the beginning balance of the next, and it follows any entry added or changed later in the year before.
+          On January 1 the new year is added by itself. A closed year&apos;s entries are locked.
+        </p>
       </header>
       <div className="overflow-x-auto">
         <table className="w-full border-separate border-spacing-0">
@@ -122,9 +135,16 @@ function YearsSection() {
                       <button type="button" onClick={() => setEditing(null)} className={smallButton} aria-label="Cancel"><X className="h-3.5 w-3.5" /></button>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-2">
-                      {formatAmount(centsOf(item.beginningBalance))}
-                      {!item.isClosed && <button type="button" onClick={() => setEditing({ id: item.id, value: formatAmount(centsOf(item.beginningBalance)) })} className="text-gray-400 hover:text-green-700" aria-label={`Change the beginning balance of ${item.year}`}><Pencil className="h-3.5 w-3.5" /></button>}
+                    <span className="inline-flex flex-col items-end">
+                      <span className="inline-flex items-center gap-2">
+                        {formatAmount(centsOf(item.beginningBalance))}
+                        {!item.isClosed && <button type="button" onClick={() => setEditing({ id: item.id, value: formatAmount(centsOf(item.beginningBalance)) })} className="text-gray-400 hover:text-green-700" aria-label={`Change the beginning balance of ${item.year}`}><Pencil className="h-3.5 w-3.5" /></button>}
+                      </span>
+                      {item.beginningCarried && yearBefore(item)
+                        ? <span className="text-xs font-normal text-gray-500">Ending balance of {yearBefore(item)?.year}</span>
+                        : yearBefore(item) && !item.isClosed && (
+                          <button type="button" onClick={() => void carry(item)} disabled={busy} className="text-xs font-semibold text-green-700 hover:underline">Use the ending balance of {yearBefore(item)?.year}</button>
+                        )}
                     </span>
                   )}
                 </td>
@@ -151,7 +171,7 @@ function YearsSection() {
           <span className="mt-1 block w-44"><AmountInput value={beginning} onChange={setBeginningTyped} ariaLabel="Beginning balance of the new year" /></span>
         </label>
         <button type="submit" disabled={busy} className={primaryButton}><Plus className="h-4 w-4" />Add year</button>
-        <p className="w-full text-xs text-gray-500">{previous ? `Filled in with the ending balance of ${previous.year}; it can be changed.` : 'The first year: enter its beginning balance.'}</p>
+        <p className="w-full text-xs text-gray-500">{previous ? `Filled in with the ending balance of ${previous.year}. Left as it is, it follows that ending balance; an amount typed over it stays as typed.` : 'The first year: enter its beginning balance.'}</p>
       </form>
     </section>
   );
