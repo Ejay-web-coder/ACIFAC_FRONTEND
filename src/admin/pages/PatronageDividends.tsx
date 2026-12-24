@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { AlertTriangle, ArrowLeft, ChevronRight, HandCoins, LoaderCircle, PiggyBank, Search, Trash2, Users } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { EmptyState, ListSkeleton, StatusBadge } from '../../app/components/common/UiKit';
 import { confirmAction } from '../../app/components/common/ConfirmDialog';
@@ -14,7 +15,7 @@ import {
 
 // Patronage & Dividends: search a member, pick Patronage refund or Dividends,
 // type the total of all members and the member's total; the pool comes from
-// the system (35% of the year's net income for each):
+// the Cash Ledger (35% of the year's overall income, receipts minus disbursements, for each):
 //   pool / total of all members = rate;  rate x member's total = the member's amount.
 // The member sees their amounts on their dashboard.
 
@@ -58,7 +59,7 @@ export function PatronageDividends() {
     <div className="space-y-6">
       <p className="text-sm text-gray-600">
         Search a member, choose <strong>Patronage refund</strong> or <strong>Dividends</strong>, then type the total of all members and the member's total.
-        The pool comes from the system: {data?.kinds.patronage.percent ?? 35}% of the year's net income for each. Pool ÷ total of all members = rate; rate × the member's total = what the member gets. Members see theirs on their dashboard.
+        The pool comes from the Cash Ledger: {data?.kinds.patronage.percent ?? 35}% of the year's overall income (receipts minus disbursements) for each. Pool ÷ total of all members = rate; rate × the member's total = what the member gets. Members see theirs on their dashboard.
       </p>
 
       <MemberSearch onPick={(member) => pick(member)} />
@@ -72,7 +73,9 @@ export function PatronageDividends() {
         </label>
         {data && (
           <p className="text-sm text-gray-600">
-            Net income {data.yearComplete ? `for ${data.year}` : `January 1 to ${formatDate(data.asOf)}`}: <strong className="tabular-nums text-gray-900">{peso(data.netIncome)}</strong>
+            {data.ledger && !data.ledger.exists
+              ? <>The <Link to="/cash-ledger" className="font-semibold text-green-700 hover:underline">Cash Ledger</Link> has no year {data.year}, so there is no income to share.</>
+              : <>Overall income from the <Link to="/cash-ledger" className="font-semibold text-green-700 hover:underline">Cash Ledger</Link> {data.year}{data.yearComplete ? '' : ' so far'}{data.ledger ? <> ({peso(data.ledger.receipts)} receipts − {peso(data.ledger.disbursements)} disbursements)</> : null}: <strong className={`tabular-nums ${data.netIncome < 0 ? 'text-red-600' : 'text-gray-900'}`}>{peso(data.netIncome)}</strong></>}
           </p>
         )}
       </div>
@@ -165,7 +168,7 @@ function PoolCard({ kind, summary, onEditTotal }: { kind: DistributionKind; summ
       </div>
       {!summary ? <div className="acf-skeleton mt-3 h-16" aria-hidden="true" /> : (
         <dl className="mt-3 space-y-1.5 text-sm">
-          <div className="flex justify-between gap-3"><dt className="text-gray-600">Pool from the system ({summary.percent}% of net income)</dt><dd className="font-bold tabular-nums text-gray-900">{peso(summary.systemPool)}</dd></div>
+          <div className="flex justify-between gap-3"><dt className="text-gray-600">Pool from the Cash Ledger ({summary.percent}% of overall income)</dt><dd className="font-bold tabular-nums text-gray-900">{peso(summary.systemPool)}</dd></div>
           <div className="flex justify-between gap-3"><dt className="text-gray-600">{all}</dt><dd className="tabular-nums text-gray-900">{saved ? peso(saved.allMembersTotal) : '—'}</dd></div>
           <div className="flex justify-between gap-3"><dt className="text-gray-600">Rate (pool ÷ total of all members)</dt><dd className="tabular-nums text-gray-900">{saved ? ratePercent(saved.rate) : '—'}</dd></div>
           <div className="flex justify-between gap-3 border-t border-gray-100 pt-1.5"><dt className="text-gray-600">Given to {summary.members} {summary.members === 1 ? 'member' : 'members'}</dt><dd className="font-semibold tabular-nums text-gray-900">{peso(summary.totalAmount)}</dd></div>
@@ -174,7 +177,7 @@ function PoolCard({ kind, summary, onEditTotal }: { kind: DistributionKind; summ
       {poolChanged && saved && summary && (
         <p className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50 p-2.5 text-xs text-amber-900 ring-1 ring-amber-100">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>The amounts use the pool at the last save, {peso(saved.pool)}. The system's pool is now {peso(summary.systemPool)}: save a member or the total of all members to use it.</span>
+          <span>The amounts use the pool at the last save, {peso(saved.pool)}. The Cash Ledger's pool is now {peso(summary.systemPool)}: save a member or the total of all members to use it.</span>
         </p>
       )}
       {saved && (
@@ -314,9 +317,9 @@ function DistributionForm({ kind, year, member, summary, data, existing, onBack,
       </>}>
       <form id="distribution-form" onSubmit={(event) => { void submit(event); }} className="space-y-4">
         <div className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm">
-          <p className="text-gray-600">{DISTRIBUTION_LABELS[kind]} pool from the system: {summary.percent}% of the net income {data.yearComplete ? `for ${year}` : `from January 1 to ${formatDate(data.asOf)}`}</p>
+          <p className="text-gray-600">{DISTRIBUTION_LABELS[kind]} pool from the Cash Ledger: {summary.percent}% of the overall income for {year}{data.yearComplete ? '' : ' so far'}</p>
           <p className="mt-0.5 text-lg font-bold tabular-nums text-gray-900">{peso(summary.systemPool)}</p>
-          {summary.systemPool <= 0 && <p className="mt-1 text-xs text-amber-800">There is no net income for {year} in the system yet, so every member's amount is ₱0.00.</p>}
+          {summary.systemPool <= 0 && <p className="mt-1 text-xs text-amber-800">There is no overall income for {year} in the Cash Ledger yet (receipts minus disbursements), so every member's amount is ₱0.00.</p>}
         </div>
         <label className={labelClass}>
           {text.all}
@@ -365,13 +368,13 @@ function YearTotalForm({ kind, year, summary, onClose, onSaved }: {
   };
 
   return (
-    <Modal title={`${DISTRIBUTION_LABELS[kind]} ${year}: total of all members`} description={`The amounts of all ${summary.members} ${summary.members === 1 ? 'member' : 'members'} are worked out again with it and the system's pool now.`} onClose={onClose}
+    <Modal title={`${DISTRIBUTION_LABELS[kind]} ${year}: total of all members`} description={`The amounts of all ${summary.members} ${summary.members === 1 ? 'member' : 'members'} are worked out again with it and the Cash Ledger's pool now.`} onClose={onClose}
       footer={<>
         <button type="button" onClick={onClose} disabled={busy} className={secondaryButton}>Cancel</button>
         <button type="submit" form="distribution-year-form" disabled={busy || all === null || all <= 0} className={primaryButton}>{busy && <LoaderCircle className="h-4 w-4 animate-spin" />}Save</button>
       </>}>
       <form id="distribution-year-form" onSubmit={(event) => { void submit(event); }} className="space-y-4">
-        <p className="text-sm text-gray-600">Pool from the system: <strong className="tabular-nums text-gray-900">{peso(summary.systemPool)}</strong></p>
+        <p className="text-sm text-gray-600">Pool from the Cash Ledger: <strong className="tabular-nums text-gray-900">{peso(summary.systemPool)}</strong></p>
         <label className={labelClass}>
           {KIND_TEXT[kind].all}
           <input inputMode="decimal" value={allText} onChange={(event) => setAllText(event.target.value)} className={`${inputClass} tabular-nums`} autoFocus required />

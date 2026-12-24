@@ -1,7 +1,8 @@
 import { apiDelete, apiGet, apiPut } from '../../lib/api';
 
 // Patronage & Dividends entered per member. For each kind and year:
-//   pool             from the system: 35% of the year's net income
+//   pool             from the Cash Ledger: 35% of the year's overall income
+//                    (receipts minus disbursements)
 //   rate             = pool / total of all members (typed in by the office)
 //   member's amount  = rate x the member's total (typed in by the office)
 // The server works out the amounts; the page shows the same sum as the admin types.
@@ -11,7 +12,7 @@ export const DISTRIBUTION_KINDS: DistributionKind[] = ['patronage', 'dividends']
 export const DISTRIBUTION_LABELS: Record<DistributionKind, string> = { patronage: 'Patronage refund', dividends: 'Dividends' };
 
 export interface DistributionYearFigures {
-  /** The pool as the system gave it at the last save. */
+  /** The pool as the Cash Ledger gave it at the last save. */
   pool: number;
   allMembersTotal: number;
   rate: number;
@@ -29,9 +30,9 @@ export interface MemberDistributionFigures {
 
 export interface DistributionKindSummary {
   label: string;
-  /** Percent of the net income that makes the pool (35). */
+  /** Percent of the overall income that makes the pool (35). */
   percent: number;
-  /** The pool as the system computes it now. */
+  /** The pool as the Cash Ledger gives it now. */
   systemPool: number;
   saved: DistributionYearFigures | null;
   members: number;
@@ -52,7 +53,10 @@ export interface DistributionYear {
   from: string;
   asOf: string;
   yearComplete: boolean;
+  /** The year's overall income from the Cash Ledger: receipts minus disbursements. */
   netIncome: number;
+  /** The Cash Ledger year it comes from (exists false when the ledger has no such year). */
+  ledger?: { exists: boolean; receipts: number; disbursements: number };
   kinds: Record<DistributionKind, DistributionKindSummary>;
   members: DistributionMemberRow[];
 }

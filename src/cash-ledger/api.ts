@@ -1,5 +1,6 @@
 // Cash Ledger: the calls to its own API (/api/cash-ledger). Nothing here touches
 // any other part of the system; only the shared HTTP client (session cookie) is used.
+// fetchLedgerIncome is also read by the admin dashboard (Overall Income).
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../lib/api';
 
 export type EntryType = 'receipt' | 'disbursement';
@@ -85,6 +86,28 @@ const BASE = '/api/cash-ledger';
 type Ok<T> = { success: true; data: T; message?: string };
 
 export const fetchYears = async () => (await apiGet<Ok<LedgerYear[]>>(`${BASE}/years`)).data;
+
+/**
+ * A year's overall income (receipts minus disbursements, the beginning balance
+ * left out) by category, with how the net is set aside and shared out. The
+ * admin dashboard's Overall Income reads it, and the Patronage & Dividends
+ * pools are taken from the same net.
+ */
+export interface LedgerIncome {
+  year: number;
+  exists: boolean;
+  isClosed: boolean;
+  receipts: number;
+  disbursements: number;
+  net: number;
+  income: Array<{ name: string; amount: number }>;
+  expenses: Array<{ name: string; amount: number }>;
+  statutoryFunds: Array<{ key: string; label: string; percent: number; amount: number }>;
+  shares: Array<{ key: string; label: string; percent: number; amount: number }>;
+  /** The years the ledger has, newest first. */
+  years: number[];
+}
+export const fetchLedgerIncome = async (year?: number) => (await apiGet<Ok<LedgerIncome>>(`${BASE}/income${year ? `?year=${year}` : ''}`)).data;
 export const addYear = (year: number, beginningBalance: string) => apiPost<Ok<LedgerYear>>(`${BASE}/years`, { year, beginningBalance });
 export const updateYear = (id: number, changes: { beginningBalance?: string; isClosed?: boolean }) => apiPatch<Ok<LedgerYear>>(`${BASE}/years/${id}`, changes);
 export const removeYear = (id: number) => apiDelete<Ok<null>>(`${BASE}/years/${id}`);

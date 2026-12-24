@@ -892,6 +892,8 @@ export interface AdminDashboardData {
     /** All time: Kadiwa net sales + machinery income less expenses + loan interest and penalties collected + others. */
     netIncome: number;
     netIncomeBreakdown: { kadiwa: number; machinery: number; loans: number; others?: number };
+    /** Overall income: this year's Cash Ledger receipts minus disbursements (exists false when the ledger has no such year). */
+    overallIncome?: { year: number; exists: boolean; receipts: number; disbursements: number; net: number };
     /** Others (in the net income and the capital) by source: membership fees, absence fines and transfer fees collected, other income recorded. */
     othersBreakdown?: { membershipFees: number; duesFines: number; recorded: number };
     /** Reserve 10%, Education & Training 10%, Community Development 3%, Optional 7% of the net income. */

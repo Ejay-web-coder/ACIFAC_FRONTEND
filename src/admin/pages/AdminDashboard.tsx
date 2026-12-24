@@ -1,4 +1,4 @@
-import { Users, Coins, PhilippinePeso, TrendingUp, Tractor, AlertCircle, AlertTriangle, CheckCircle2, RefreshCw, Activity, UserPlus, ScanLine, BarChart3, ChevronRight, ClipboardList, PackageMinus, CalendarClock, CalendarCheck, Smartphone } from 'lucide-react';
+import { Users, Coins, PhilippinePeso, TrendingUp, BookOpenCheck, Tractor, AlertCircle, AlertTriangle, CheckCircle2, RefreshCw, Activity, UserPlus, ScanLine, BarChart3, ChevronRight, ClipboardList, PackageMinus, CalendarClock, CalendarCheck, Smartphone } from 'lucide-react';
 import { EmptyState, ListSkeleton, SectionCard, Skeleton, StatCard } from '../../app/components/common/UiKit';
 import { Link } from 'react-router-dom';
 import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from 'react';
@@ -6,11 +6,11 @@ import { fetchAdminDashboard, type AdminDashboardData } from '../../app/services
 import { formatDateTime } from '../../utils/dateTime';
 import { useLiveRefresh } from '../../lib/liveUpdates';
 import { MemberAccountsCard, ShareCapitalChart, ShareCapitalMembersModal, type ShareCapitalLevel } from '../components/dashboard/MemberCards';
-import { CapitalBreakdownModal, NetIncomeBreakdownModal, OtherIncomeModal } from '../components/dashboard/FinanceBreakdown';
+import { CapitalBreakdownModal, NetIncomeBreakdownModal, OtherIncomeModal, OverallIncomeModal } from '../components/dashboard/FinanceBreakdown';
 
 type Stats = AdminDashboardData['stats'];
 // The window open over the dashboard: a breakdown, or Other Income opened from one.
-type FinanceView = 'capital' | 'income' | 'other';
+type FinanceView = 'capital' | 'income' | 'overall' | 'other';
 
 type AttentionTone = 'urgent' | 'todo' | 'info';
 // What needs the admin's attention, most serious first; each opens the page
@@ -39,11 +39,11 @@ const QUICK_ACTIONS = [
   { title: 'Reports', text: 'View analytics', href: '/admin/analytics', icon: BarChart3 },
 ];
 
-const formatCurrency = (value: number | null | undefined) => value === null || value === undefined ? '' : `₱${value.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const formatCurrency = (value: number | null | undefined) => value === null || value === undefined ? '' : `${value < 0 ? '−' : ''}₱${Math.abs(value).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export function AdminDashboard() {
   const [data, setData] = useState<AdminDashboardData | null>(null);
-  // Capital or Net Income breakdown; Other Income returns to the breakdown it was opened from.
+  // Capital, Net Income of Operation or Overall Income breakdown; Other Income returns to the breakdown it was opened from.
   const [view, setView] = useState<FinanceView | null>(null);
   const [otherFrom, setOtherFrom] = useState<FinanceView | null>(null);
   const recordOther = (from: FinanceView) => { setOtherFrom(from); setView('other'); };
@@ -69,6 +69,8 @@ export function AdminDashboard() {
   const loading = !data && !loadError;
   // The Share Capital line of the Capital breakdown.
   const shareCapital = stats?.capital?.parts.find((part) => part.key === 'shareCapital')?.amount;
+  // This year's Cash Ledger: receipts minus disbursements.
+  const overall = stats?.overallIncome;
 
   return (
     <div className="space-y-5 md:space-y-6">
@@ -79,12 +81,17 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {/* Key figures: 2 columns up to small desktops, 4 on wide screens */}
-      <div className="grid grid-cols-2 gap-3 lg:gap-5 xl:grid-cols-4">
+      {/* Key figures: 2 columns up to small desktops (Overall Income across both), 5 on wide screens */}
+      <div className="grid grid-cols-2 gap-3 lg:gap-5 xl:grid-cols-5">
         <StatCard label="Total Members" value={stats ? stats.totalMembers.toLocaleString('en-PH') : ''} icon={Users} href="/admin/members" detail={<MembersByGender stats={stats} />} tone="dark" loading={loading} />
         <StatCard label="Share Capital" value={formatCurrency(shareCapital)} icon={Coins} detail="Paid-up shares of the members" tone="green" loading={loading} />
         <StatCard label="Capital" value={formatCurrency(stats?.capital?.total ?? stats?.outstandingLoans)} icon={PhilippinePeso} onClick={() => setView('capital')} detail={<BreakdownHint>Share capital, savings, loans, machinery, Kadiwa Store and others</BreakdownHint>} tone="green" loading={loading} />
-        <StatCard label="Net Income" value={formatCurrency(stats?.netIncome)} icon={TrendingUp} onClick={() => setView('income')} detail={<BreakdownHint>Sources, statutory funds, dividends and patronage refunds</BreakdownHint>} tone="soft" loading={loading} />
+        <StatCard label="Net Income of Operation" value={formatCurrency(stats?.netIncome)} icon={TrendingUp} onClick={() => setView('income')} detail={<BreakdownHint>Kadiwa Store, machinery, loan interest and others</BreakdownHint>} tone="soft" loading={loading} />
+        <div className="col-span-2 xl:col-span-1">
+          <StatCard label="Overall Income" value={formatCurrency(overall ? overall.net : stats ? 0 : null)} icon={BookOpenCheck} onClick={() => setView('overall')}
+            detail={<BreakdownHint>{overall && !overall.exists ? `No Cash Ledger year ${overall.year} yet` : `Cash Ledger ${overall?.year ?? ''}: receipts minus disbursements; patronage and dividends come from it`}</BreakdownHint>}
+            tone="soft" loading={loading} />
+        </div>
       </div>
 
       {/* Wide screens: attention across the top, then the share capital chart with
@@ -145,6 +152,7 @@ export function AdminDashboard() {
       {openBand && <ShareCapitalMembersModal band={openBand} onClose={() => setOpenBand(null)} />}
       {view === 'capital' && stats && <CapitalBreakdownModal stats={stats} onClose={() => setView(null)} onRecordOther={() => recordOther('capital')} />}
       {view === 'income' && stats && <NetIncomeBreakdownModal stats={stats} onClose={() => setView(null)} onRecordOther={() => recordOther('income')} />}
+      {view === 'overall' && <OverallIncomeModal initialYear={overall?.year} onClose={() => setView(null)} />}
       {view === 'other' && <OtherIncomeModal onClose={() => setView(otherFrom)} onChanged={loadDashboard} />}
     </div>
   );

@@ -10,13 +10,14 @@ import {
 import { confirmAction } from '../../../app/components/common/ConfirmDialog';
 import { errorMessage } from '../../../lib/api';
 import { dateOnlyToday, formatDate } from '../../../utils/dateTime';
+import { fetchLedgerIncome, type LedgerIncome } from '../../../cash-ledger/api';
 
 type Stats = AdminDashboardData['stats'];
 type Icon = ComponentType<{ className?: string }>;
 
 const peso = (value: number | null | undefined) => `₱${Number(value ?? 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-// Shorter names for the statutory funds.
+// Shorter names for the statutory funds (Overall Income).
 const FUND_NAMES: Record<string, string> = { reserve: 'Reserve Fund', education: 'Education & Training', community: 'Community Development', optional: 'Optional Fund' };
 
 // What each part of the capital is, and where it is kept.
@@ -123,30 +124,103 @@ export function CapitalBreakdownModal({ stats, onClose, onRecordOther }: { stats
   );
 }
 
-/** Where the net income comes from, then how it is set aside and shared out. */
+/** Where the net income of operation comes from: the cooperative's modules. */
 export function NetIncomeBreakdownModal({ stats, onClose, onRecordOther }: { stats: Stats; onClose: () => void; onRecordOther: () => void }) {
-  const shares = stats.netIncomeShares ?? [];
   return (
-    <Window id="net-income-title" title="Net Income" subtitle="All records to date, by source" onClose={onClose}>
+    <Window id="net-income-title" title="Net Income of Operation" subtitle="All records to date, by source" onClose={onClose}>
       <ul className="divide-y divide-gray-100">
         {INCOME_SOURCES.map((source) => (
           <PartRow key={source.key} icon={source.icon} title={source.title} amount={stats.netIncomeBreakdown[source.key]} text={source.text} href={source.href} module={source.module} />
         ))}
         <OthersRow stats={stats} onRecord={onRecordOther} />
       </ul>
-      <TotalBar label="Total Net Income" amount={stats.netIncome} />
-      <section className="px-5 py-4">
-        <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-500">How it is set aside and shared out</h3>
+      <TotalBar label="Total Net Income of Operation" amount={stats.netIncome} />
+      <p className="px-5 pb-4 pt-3 text-xs text-gray-500">The statutory funds, dividends and patronage refunds are taken from the Overall Income (Cash Ledger), not from this figure.</p>
+    </Window>
+  );
+}
+
+/** A list of Cash Ledger categories with their totals for the year. */
+function CategoryList({ title, rows, total, empty }: { title: string; rows: Array<{ name: string; amount: number }>; total: number; empty: string }) {
+  return (
+    <section className="px-5 py-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-500">{title}</h3>
+        <p className="font-bold tabular-nums text-gray-900">{peso(total)}</p>
+      </div>
+      {rows.length === 0 ? <p className="mt-2 text-sm text-gray-500">{empty}</p> : (
         <dl className="mt-2 space-y-1 text-sm">
-          {stats.statutoryFunds.map((fund) => (
-            <div key={fund.key} className="flex justify-between gap-3"><dt className="text-gray-700">{FUND_NAMES[fund.key] ?? fund.label} ({fund.percent}%)</dt><dd className="tabular-nums text-gray-900">{peso(fund.amount)}</dd></div>
-          ))}
-          {shares.map((share, index) => (
-            <div key={share.key} className={`flex justify-between gap-3 font-semibold text-green-800 ${index === 0 ? 'mt-1 border-t border-gray-200 pt-2' : ''}`}><dt>{share.label} ({share.percent}%)</dt><dd className="tabular-nums">{peso(share.amount)}</dd></div>
+          {rows.map((row) => (
+            <div key={row.name} className="flex justify-between gap-3"><dt className="min-w-0 truncate text-gray-700" title={row.name}>{row.name}</dt><dd className="shrink-0 tabular-nums text-gray-900">{peso(row.amount)}</dd></div>
           ))}
         </dl>
-        <p className="mt-2 text-xs text-gray-500">Statutory funds are set aside first; dividends on share capital and patronage refunds are shared out to the members.</p>
-      </section>
+      )}
+    </section>
+  );
+}
+
+/**
+ * The overall income from the Cash Ledger for a year: receipts by category,
+ * disbursements by category, receipts minus disbursements, and how that is set
+ * aside and shared out (the Patronage & Dividends pools come from it).
+ */
+export function OverallIncomeModal({ initialYear, onClose }: { initialYear?: number; onClose: () => void }) {
+  const [year, setYear] = useState<number | undefined>(initialYear);
+  const [data, setData] = useState<LedgerIncome | null>(null);
+  const [loadError, setLoadError] = useState('');
+
+  useEffect(() => {
+    let current = true;
+    setLoadError('');
+    fetchLedgerIncome(year)
+      .then((result) => { if (current) setData(result); })
+      .catch((error) => { if (current) setLoadError(errorMessage(error, 'Unable to load the Cash Ledger.')); });
+    return () => { current = false; };
+  }, [year]);
+
+  const shown = data && (year === undefined || data.year === year) ? data : null;
+  const years = data ? [...new Set([...(data.years ?? []), data.year])].sort((a, b) => b - a) : [];
+
+  return (
+    <Window id="overall-income-title" title="Overall Income" subtitle="From the Cash Ledger: receipts minus disbursements" onClose={onClose} wide
+      footer={shown?.exists ? <TotalBar label={`Overall Income ${shown.year}`} amount={shown.net} /> : undefined}>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-5 py-3">
+        <label className="text-sm font-medium text-gray-700">
+          Year
+          <select value={year ?? data?.year ?? ''} onChange={(event) => setYear(Number(event.target.value))} disabled={!data} className="ml-2 rounded-lg border border-gray-300 px-2 py-1.5 text-sm">
+            {years.map((option) => <option key={option} value={option}>{option}</option>)}
+          </select>
+        </label>
+        <Link to="/cash-ledger" className="inline-flex items-center gap-0.5 text-sm font-semibold text-green-700 hover:underline">Open Cash Ledger<ChevronRight className="h-4 w-4" /></Link>
+      </div>
+      {loadError ? <p className="px-5 py-4 text-sm text-red-700" role="alert">{loadError}</p>
+        : !shown ? <p className="px-5 py-4 text-sm text-gray-500">Loading…</p>
+          : !shown.exists ? (
+            <p className="px-5 py-4 text-sm text-gray-600">The Cash Ledger has no year {shown.year} yet, so there is no overall income for it. Add the year in the Cash Ledger under Settings.</p>
+          ) : (
+            <>
+              <div className="divide-y divide-gray-100">
+                <CategoryList title="Receipts (income)" rows={shown.income} total={shown.receipts} empty="No receipts entered yet." />
+                <CategoryList title="Disbursements (expenses)" rows={shown.expenses} total={shown.disbursements} empty="No disbursements entered yet." />
+              </div>
+              <section className="border-t border-gray-200 px-5 py-4">
+                <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-500">How it is set aside and shared out</h3>
+                <dl className="mt-2 space-y-1 text-sm">
+                  {shown.statutoryFunds.map((fund) => (
+                    <div key={fund.key} className="flex justify-between gap-3"><dt className="text-gray-700">{FUND_NAMES[fund.key] ?? fund.label} ({fund.percent}%)</dt><dd className="tabular-nums text-gray-900">{peso(fund.amount)}</dd></div>
+                  ))}
+                  {shown.shares.map((share, index) => (
+                    <div key={share.key} className={`flex justify-between gap-3 font-semibold text-green-800 ${index === 0 ? 'mt-1 border-t border-gray-200 pt-2' : ''}`}><dt>{share.label} ({share.percent}%)</dt><dd className="tabular-nums">{peso(share.amount)}</dd></div>
+                  ))}
+                </dl>
+                <p className="mt-2 text-xs text-gray-500">
+                  {shown.net <= 0 ? 'Disbursements are not below receipts, so nothing is set aside or shared out. ' : ''}
+                  Statutory funds are set aside first; the dividends and patronage refund pools are what <Link to="/patronage-dividends" className="font-semibold text-green-700 hover:underline">Patronage &amp; Dividends</Link> shares out to the members.
+                  {shown.isClosed ? '' : ` ${shown.year} is still open in the Cash Ledger, so these change as entries are added.`}
+                </p>
+              </section>
+            </>
+          )}
     </Window>
   );
 }
