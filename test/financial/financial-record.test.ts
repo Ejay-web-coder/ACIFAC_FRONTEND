@@ -180,7 +180,7 @@ describe('Financial record PDF', () => {
     kubota.rows = [row('2026-09-11', 'Cleofe Galupe', { area: '0.5', ani: '70', hunos: '9' })]
     const doc = await buildFinancialRecordPdf([yanmar(), kubota], 'long')
     expect(doc.getNumberOfPages()).toBe(2)
-    expect(pdfFileName([yanmar(), kubota])).toBe('Financial Record - All machines.pdf')
-    expect(pdfFileName([kubota])).toBe('Financial Record - KUBOTA.pdf')
+    expect(pdfFileName([yanmar(), kubota])).toBe('Operation Record - All machines.pdf')
+    expect(pdfFileName([kubota])).toBe('Operation Record - KUBOTA.pdf')
   })
 })

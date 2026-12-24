@@ -1,4 +1,4 @@
-// The Save button and the saved / unsaved line of a Financial Record book (useSharedBook).
+// The Save button and the saved / unsaved line of a saved book (Operation Record or Trucking) (useSharedBook).
 import { CheckCircle2, CircleDot, CloudOff, FolderOpen, Loader2, Save, TriangleAlert } from 'lucide-react';
 import { primaryButton } from '../machinery/shared';
 import { savedByLine, type SharedBookSync } from './useSharedBook';

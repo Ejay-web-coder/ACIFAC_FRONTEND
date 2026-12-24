@@ -23,7 +23,7 @@ export const PAPER_SIZES: Array<{ value: PaperSize; label: string }> = [
 
 export const FORMATS: Record<PaperSize, string | [number, number]> = { a4: 'a4', letter: 'letter', long: [215.9, 330.2], legal: 'legal' };
 
-/** The paper last chosen on the Financial Record page (both records share it). */
+/** The paper last chosen on Operation Record or Trucking (both records share it). */
 export const PAPER_KEY = 'acifac.financialRecord.paper';
 
 export function loadPaper(): PaperSize {
@@ -48,7 +48,7 @@ const BASE_WIDTHS = [19, 40, 11, 13, 13, 17, 15, 21, 12, 14, 14, 15, 15, 17, 15,
 const SUMMARY_WIDTH = 80;
 
 export const pdfFileName = (sheets: LedgerSheet[]) =>
-  `Financial Record - ${sheets.length === 1 ? sheetTitle(sheets[0]) : 'All machines'}.pdf`.replace(/[\\/:*?"<>|]+/g, ' ');
+  `Operation Record - ${sheets.length === 1 ? sheetTitle(sheets[0]) : 'All machines'}.pdf`.replace(/[\\/:*?"<>|]+/g, ' ');
 
 export async function downloadFinancialRecordPdf(sheets: LedgerSheet[], paper: PaperSize = 'a4') {
   const doc = await buildFinancialRecordPdf(sheets, paper);
@@ -154,7 +154,7 @@ function drawHeading(doc: jsPDF, sheet: LedgerSheet, expenses: number, pageWidth
   doc.text(COOPERATIVE_NAME, pageWidth / 2, 8.5, { align: 'center' });
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
-  doc.text('FINANCIAL RECORD', pageWidth / 2, 12.3, { align: 'center' });
+  doc.text('OPERATION RECORD', pageWidth / 2, 12.3, { align: 'center' });
 
   // The machine at the top left, with the period beside it.
   const title = pdfText(sheetTitle(sheet).toUpperCase());

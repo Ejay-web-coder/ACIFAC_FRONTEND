@@ -9,12 +9,15 @@ import { sumMoney } from '../../utils/money';
 import { dateOnlyToday, formatDate } from '../../utils/dateTime';
 import { UpcomingActivities } from '../components/UpcomingActivities';
 import { DuesFinesCard } from '../components/DuesFinesCard';
+import { DistributionsCard } from '../components/DistributionsCard';
 
 interface MemberDashboardProps {
   userRole: UserRole;
 }
 
 const GOLD = '#f3c443';
+// Savings earn 2% interest a year; the card shows a year's interest on the balance now.
+const SAVINGS_INTEREST_RATE = 0.02;
 const peso = (value: number) => `₱${value.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // ₱ 10,073.80 as on a price tag: a gold peso sign, the pesos large, the centavos raised.
@@ -71,8 +74,10 @@ export function MemberDashboard({ userRole }: MemberDashboardProps) {
   const loanBalance = sumMoney(activeLoans.map((loan) => loan.balance));
   const recentPayments = payments.slice(0, 2);
 
-  // Your total savings: the savings deposits (dividends and patronage refunds are confidential: the office only).
+  // Your total savings: the savings deposits. The office's dividend and patronage refund estimates (under
+  // Savings) stay confidential; the amounts the office enters under Patronage & Dividends show in their own card.
   const total = memberData.savings?.total ?? 0;
+  const yearlyInterest = Math.round(Math.max(0, total) * SAVINGS_INTEREST_RATE * 100) / 100;
   const loansText = `${activeLoans.length} active ${activeLoans.length === 1 ? 'loan' : 'loans'}`;
 
   const transactionsList = recentPayments.length ? (
@@ -95,17 +100,25 @@ export function MemberDashboard({ userRole }: MemberDashboardProps) {
     <p className="flex flex-1 items-center justify-center px-4 py-5 text-center text-sm text-gray-500">No transactions yet. Your loan payments appear here once recorded.</p>
   );
 
-  // The savings, the loan balance and share capital, the unpaid fines and dues, then the recent transactions and activities.
+  // The savings, the loan balance and share capital, the patronage refund and dividends, the unpaid fines and dues, then the recent transactions and activities.
   return (
     <div className="space-y-3 lg:space-y-4">
       {/* Your total savings */}
       <Link to="/member/savings" className="block rounded-3xl bg-[#1b3d26] p-4 text-white shadow-[var(--shadow-card)] transition hover:shadow-[var(--shadow-raised)] lg:p-7">
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-white/90 lg:text-lg">Your total savings</p>
-          <div className="mt-1 text-[3.25rem] lg:mt-3 lg:text-[5.5rem]">
-            <BigMoney value={total} />
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-white/90 lg:text-lg">Your total savings</p>
+            <div className="mt-1 text-[3.25rem] lg:mt-3 lg:text-[5.5rem]">
+              <BigMoney value={total} />
+            </div>
+            <p className="mt-1.5 text-xs text-white/75 lg:mt-3 lg:text-sm">As of {formatDate(dateOnlyToday())}</p>
           </div>
-          <p className="mt-1.5 text-xs text-white/75 lg:mt-3 lg:text-sm">As of {formatDate(dateOnlyToday())}</p>
+          {/* The 2% interest: a year's worth on the balance now. */}
+          <div className="ml-auto shrink-0 rounded-2xl bg-white/10 px-3 py-2 text-right ring-1 ring-white/15 lg:px-5 lg:py-3">
+            <p className="text-[11px] font-semibold text-white/80 lg:text-sm">Interest · {SAVINGS_INTEREST_RATE * 100}% a year</p>
+            <p className="mt-0.5 text-base font-extrabold tabular-nums lg:text-2xl" style={{ color: GOLD }}>+{peso(yearlyInterest)}</p>
+            <p className="text-[11px] text-white/70 lg:text-xs">on your savings now</p>
+          </div>
         </div>
       </Link>
 
@@ -113,6 +126,9 @@ export function MemberDashboard({ userRole }: MemberDashboardProps) {
         <FigureCard icon={Banknote} label="Loan balance" value={peso(loanBalance)} detail={`Still owed on ${loansText}`} link={{ to: '/loan-status', label: 'See loan status' }} />
         <FigureCard icon={TrendingUp} label="Share capital" value={peso(member.share_capital)} detail="Your paid-up share in the cooperative" />
       </div>
+
+      {/* The patronage refund and dividends the office entered; hidden until there is one. */}
+      <DistributionsCard />
 
       {/* The penalties (absence fines) and other dues not paid yet; opens the list. */}
       <DuesFinesCard />

@@ -1,12 +1,14 @@
-// Financial Record: the harvesters' ledgers (one sheet per machine, e.g. YANMAR,
-// KUBOTA) entered as on the paper ledger, then downloaded as a PDF laid out the
-// same way. Save keeps them on the server for every admin (useSharedBook); until
-// then they are kept in this browser as they are typed.
+// Operation Record (Operations): the harvesters' ledgers (one sheet per machine,
+// e.g. YANMAR, KUBOTA) entered as on the paper ledger, then downloaded as a PDF
+// laid out the same way. Save keeps them on the server for every admin
+// (useSharedBook); until then they are kept in this browser as they are typed.
+// The trucking record has a page of its own (Operations > Trucking); the old
+// Financial Record addresses lead to one or the other.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDownUp, Calculator, Download, Files, LandPlot, Plus, Receipt, RotateCcw, Trash2, TrendingDown, TrendingUp, Truck, Wheat,
+  ArrowDownUp, Calculator, Download, Files, LandPlot, Plus, Receipt, RotateCcw, Trash2, TrendingDown, TrendingUp, Wheat,
 } from 'lucide-react';
-import { useSearchParams } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { SectionCard, StatCard } from '../../app/components/common/UiKit';
 import { confirmAction } from '../../app/components/common/ConfirmDialog';
@@ -25,34 +27,20 @@ import { useSharedBook } from '../components/financial/useSharedBook';
 
 const MACHINES_LIST_ID = 'financial-record-machines';
 
-const RECORDS = [
-  { value: 'harvesters', label: 'Harvesters', icon: Wheat },
-  { value: 'trucking', label: 'Trucking', icon: Truck },
-] as const;
+// Operations > Operation Record: the harvester ledgers.
+export function OperationRecord() {
+  return <HarvesterLedgers />;
+}
 
-// The page: the harvester ledgers or the trucking record (?record=trucking).
-export function FinancialRecord() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const record = searchParams.get('record') === 'trucking' ? 'trucking' : 'harvesters';
-  return (
-    <div className="space-y-4 sm:space-y-5">
-      <div className="inline-flex rounded-2xl border border-gray-200 bg-white p-1 shadow-[var(--shadow-card)]" role="tablist" aria-label="Record">
-        {RECORDS.map(({ value, label, icon: Icon }) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            aria-selected={record === value}
-            onClick={() => setSearchParams(value === 'trucking' ? { record: value } : {}, { replace: true })}
-            className={`inline-flex min-h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold ${record === value ? 'bg-green-600 text-white' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'}`}
-          >
-            <Icon className="h-4 w-4" />{label}
-          </button>
-        ))}
-      </div>
-      {record === 'trucking' ? <TruckingRecord /> : <HarvesterLedgers />}
-    </div>
-  );
+// Operations > Trucking: the trucking record.
+export function Trucking() {
+  return <TruckingRecord />;
+}
+
+// The old Financial Record addresses (bookmarks, links): ?record=trucking goes to Trucking.
+export function FinancialRecordRedirect() {
+  const [searchParams] = useSearchParams();
+  return <Navigate to={searchParams.get('record') === 'trucking' ? '/trucking' : '/operation-record'} replace />;
 }
 
 function HarvesterLedgers() {
@@ -228,7 +216,7 @@ function HarvesterLedgers() {
       await downloadFinancialRecordPdf(sheets, paper);
       toast.success(sheets.length === 1 ? `${sheetTitle(sheets[0])} PDF downloaded` : `PDF of ${sheets.length} machines downloaded`);
     } catch (error) {
-      console.error('Financial record PDF failed:', error);
+      console.error('Operation record PDF failed:', error);
       toast.error('Unable to make the PDF. Please try again.');
     } finally {
       setExporting(null);

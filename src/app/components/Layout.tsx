@@ -38,6 +38,8 @@ import {
   ScanQrCode,
   FileSpreadsheet,
   BookOpen,
+  Truck,
+  HandCoins,
   type LucideIcon,
 } from 'lucide-react';
 import { ScanMemberDialog } from './idcard/ScanMemberDialog';
@@ -151,9 +153,11 @@ const navigation: NavItem[] = [
   { name: 'Savings', href: '/admin/savings', icon: Wallet, roles: ['admin'], group: 'Finance', short: 'Savings' },
   { name: 'Dues', href: '/admin/dues', icon: ReceiptText, roles: ['admin'], group: 'Finance', short: 'Dues' },
   { name: 'Online Payments', href: '/admin/online-payments', icon: Smartphone, roles: ['admin'], group: 'Finance', short: 'Online' },
-  { name: 'Financial Record', href: '/financial-record', icon: FileSpreadsheet, roles: ['admin'], group: 'Finance', aliases: ['/admin/financial-record'], short: 'Records' },
+  { name: 'Patronage & Dividends', href: '/patronage-dividends', icon: HandCoins, roles: ['admin'], group: 'Finance', short: 'Patronage' },
   { name: 'Cash Ledger', href: '/cash-ledger', icon: BookOpen, roles: ['admin'], group: 'Finance', short: 'Cash', matchPrefix: true },
   { name: 'Machinery Operations', href: '/machinery', icon: Tractor, roles: ['admin'], group: 'Operations', aliases: ['/admin/machinery'], short: 'Machinery' },
+  { name: 'Operation Record', href: '/operation-record', icon: FileSpreadsheet, roles: ['admin'], group: 'Operations', short: 'Records' },
+  { name: 'Trucking', href: '/trucking', icon: Truck, roles: ['admin'], group: 'Operations', short: 'Trucking' },
   { name: 'Kadiwa Store', href: '/kadiwa', icon: Store, roles: ['admin'], group: 'Operations', aliases: ['/admin/kadiwa'], short: 'Kadiwa' },
   { name: 'Analytics', href: '/analytics', icon: BarChart3, roles: ['admin'], group: 'Overview', aliases: ['/admin/analytics'], short: 'Analytics' },
   { name: 'Report', href: '/reports', icon: FileBarChart, roles: ['admin'], group: 'Overview', aliases: ['/admin/reports'], short: 'Report' },

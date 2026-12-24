@@ -1,4 +1,4 @@
-// A Financial Record book (harvester ledgers or trucking record) that every
+// An Operation Record or Trucking book (harvester ledgers or trucking record) that every
 // administrator shares. Save sends it to the server; opening the page shows the
 // saved copy. What is typed is also kept in this browser as it is typed, so
 // changes not saved yet survive a reload; they are marked unsaved until Save.

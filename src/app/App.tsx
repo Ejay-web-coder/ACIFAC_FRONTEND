@@ -35,10 +35,13 @@ const PayOnline = lazy(() => import('../member/pages/PayOnline').then((module) =
 const OnlinePayments = lazy(() => import('../admin/pages/OnlinePayments').then((module) => ({ default: module.OnlinePayments })));
 const AccountManagement = lazy(() => import('../admin/pages/AccountManagement').then((module) => ({ default: module.AccountManagement })));
 const Reports = lazy(() => import('../admin/pages/Reports').then((module) => ({ default: module.Reports })));
-const FinancialRecord = lazy(() => import('../admin/pages/FinancialRecord').then((module) => ({ default: module.FinancialRecord })));
+const OperationRecord = lazy(() => import('../admin/pages/OperationRecord').then((module) => ({ default: module.OperationRecord })));
+const Trucking = lazy(() => import('../admin/pages/OperationRecord').then((module) => ({ default: module.Trucking })));
+const FinancialRecordRedirect = lazy(() => import('../admin/pages/OperationRecord').then((module) => ({ default: module.FinancialRecordRedirect })));
 const Attendance = lazy(() => import('../admin/pages/Attendance').then((module) => ({ default: module.Attendance })));
 // Cash Ledger: a module of its own (src/cash-ledger); this line, its route below and its sidebar item are all that link it in.
 const CashLedger = lazy(() => import('../cash-ledger/CashLedger').then((module) => ({ default: module.CashLedger })));
+const PatronageDividends = lazy(() => import('../admin/pages/PatronageDividends').then((module) => ({ default: module.PatronageDividends })));
 const About = lazy(() => import('../app/components/About').then((module) => ({ default: module.About })));
 const VendorHistory = lazy(() => import('../vendor/pages/VendorHistory').then((module) => ({ default: module.VendorHistory })));
 const VendorActivity = lazy(() => import('../vendor/pages/VendorActivity').then((module) => ({ default: module.VendorActivity })));
@@ -223,9 +226,13 @@ export default function App() {
           <Route path="/member/dues" element={<RoleRoute userRole={userRole} allowedRole="member"><MemberDues /></RoleRoute>} />
           <Route path="/member/pay-online" element={<RoleRoute userRole={userRole} allowedRole="member"><PayOnline /></RoleRoute>} />
           <Route path="/admin/online-payments" element={<RoleRoute userRole={userRole} allowedRole="admin"><OnlinePayments /></RoleRoute>} />
-          <Route path="/financial-record" element={<RoleRoute userRole={userRole} allowedRole="admin"><FinancialRecord /></RoleRoute>} />
-          <Route path="/admin/financial-record" element={<RoleRoute userRole={userRole} allowedRole="admin"><FinancialRecord /></RoleRoute>} />
+          <Route path="/operation-record" element={<RoleRoute userRole={userRole} allowedRole="admin"><OperationRecord /></RoleRoute>} />
+          <Route path="/trucking" element={<RoleRoute userRole={userRole} allowedRole="admin"><Trucking /></RoleRoute>} />
+          {/* The old Financial Record addresses: ?record=trucking goes to Trucking, the rest to Operation Record. */}
+          <Route path="/financial-record" element={<RoleRoute userRole={userRole} allowedRole="admin"><FinancialRecordRedirect /></RoleRoute>} />
+          <Route path="/admin/financial-record" element={<RoleRoute userRole={userRole} allowedRole="admin"><FinancialRecordRedirect /></RoleRoute>} />
           <Route path="/cash-ledger/*" element={<RoleRoute userRole={userRole} allowedRole="admin"><CashLedger /></RoleRoute>} />
+          <Route path="/patronage-dividends" element={<RoleRoute userRole={userRole} allowedRole="admin"><PatronageDividends /></RoleRoute>} />
           <Route path="/admin/dashboard" element={<RoleRoute userRole={userRole} allowedRole="admin"><AdminDashboard /></RoleRoute>} />
           <Route path="/admin/members" element={<RoleRoute userRole={userRole} allowedRole="admin"><MembershipManagement userRole={userRole} /></RoleRoute>} />
           <Route path="/admin/attendance" element={<RoleRoute userRole={userRole} allowedRole="admin"><Attendance userRole={userRole} /></RoleRoute>} />

@@ -1,4 +1,4 @@
-// The trucking record on the Financial Record page: one sheet per truck, as the
+// The trucking record (Operations > Trucking): one sheet per truck, as the
 // office keeps it in Excel ("TRUCKING RECORD"), with the shares computed as on
 // the sheet. An Excel file in that layout can be imported (shown first, then
 // added), and every sheet can be downloaded as Excel or PDF. Save keeps it on the

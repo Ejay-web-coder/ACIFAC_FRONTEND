@@ -1,4 +1,4 @@
-// The Financial Record's saved copies on the server: one for the harvester
+// The saved copies (Operation Record and Trucking) on the server: one for the harvester
 // ledgers, one for the trucking record, opened by every administrator.
 import { apiGet, apiPut } from '../../../lib/api';
 
