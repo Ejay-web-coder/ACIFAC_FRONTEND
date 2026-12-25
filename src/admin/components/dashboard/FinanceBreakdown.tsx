@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ComponentType, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, CircleDollarSign, Landmark, Pencil, PhilippinePeso, PiggyBank, Plus, Store, Trash2, Tractor, Truck, Wallet, X } from 'lucide-react';
+import { ChevronRight, CircleDollarSign, Landmark, Pencil, PhilippinePeso, PiggyBank, Plus, ShieldCheck, Store, Trash2, Tractor, Truck, Wallet, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { AdminDashboardData } from '../../../app/services/authApi';
 import {
@@ -8,8 +8,8 @@ import {
   type OtherIncomeEntry, type OtherIncomeSource,
 } from '../../../app/services/otherIncomeApi';
 import { confirmAction } from '../../../app/components/common/ConfirmDialog';
-import { errorMessage } from '../../../lib/api';
-import { dateOnlyToday, formatDate } from '../../../utils/dateTime';
+import { apiPut, errorMessage } from '../../../lib/api';
+import { dateOnlyToday, formatDate, formatDateTime } from '../../../utils/dateTime';
 import { fetchLedgerIncome, type LedgerIncome } from '../../../cash-ledger/api';
 
 type Stats = AdminDashboardData['stats'];
@@ -22,7 +22,7 @@ const FUND_NAMES: Record<string, string> = { reserve: 'Reserve Fund', education:
 
 // What each part of the capital is, and where it is kept.
 const CAPITAL_PARTS: Record<string, { text: string; href?: string; module?: string; icon: Icon }> = {
-  shareCapital: { text: 'Share capital the members contributed.', href: '/admin/savings', module: 'Savings & Share Capital', icon: Landmark },
+  shareCapital: { text: 'Share capital the members added in the operation year only. Earlier years are not counted here (see the Share Capital card).', href: '/admin/savings', module: 'Savings & Share Capital', icon: Landmark },
   savings: { text: 'Members\' savings: deposits less withdrawals.', href: '/admin/savings', module: 'Savings & Share Capital', icon: PiggyBank },
   loans: { text: 'Loan payments collected less the loans released: below zero while money lent out is still to be collected.', href: '/admin/loans', module: 'Loans & Payments', icon: PhilippinePeso },
   machinery: { text: 'Total sales of harvest bags (Bag Sales). Expenses are not taken off.', href: '/admin/machinery', module: 'Machinery Operations', icon: Tractor },
@@ -104,6 +104,49 @@ function OthersRow({ stats, onRecord, capital }: { stats: Stats; onRecord: () =>
   );
 }
 
+/** PCIC Income: one amount the office types in (crop insurance received); "Set amount" changes it. */
+function PcicRow({ stats, amount, onChanged }: { stats: Stats; amount: number; onChanged: () => void }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState('');
+  const [saving, setSaving] = useState(false);
+  const valid = /^\d+(\.\d{1,2})?$/.test(value.trim());
+  const updated = stats.pcicIncome?.updatedAt ? `Last set ${formatDateTime(stats.pcicIncome.updatedAt)}${stats.pcicIncome.updatedBy ? ` by ${stats.pcicIncome.updatedBy}` : ''}.` : 'Not entered yet.';
+
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!valid || saving) return;
+    setSaving(true);
+    try {
+      await apiPut('/api/pcic-income', { amount: value.trim() });
+      toast.success('PCIC income saved', { description: peso(Number(value)) });
+      setEditing(false);
+      onChanged();
+    } catch (error) {
+      toast.error('Unable to save the PCIC income', { description: errorMessage(error, 'Please try again.') });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <PartRow icon={ShieldCheck} title="PCIC Income" amount={amount} text={`Money received from the Philippine Crop Insurance Corporation (PCIC), as entered by the office. ${updated}`}>
+      {editing ? (
+        <form onSubmit={save} className="mt-2 flex flex-wrap items-end gap-2">
+          <label className="text-xs font-medium text-gray-700">Amount (₱)
+            <input autoFocus inputMode="decimal" value={value} onChange={(event) => setValue(event.target.value)} placeholder="0.00" aria-invalid={(value !== '' && !valid) || undefined} className="mt-1 block h-9 w-40 rounded-lg border border-gray-300 px-2 text-sm focus:border-green-500 focus:outline-none focus:ring-2 focus:ring-green-200" />
+          </label>
+          <button type="submit" disabled={!valid || saving} className="inline-flex h-9 items-center rounded-lg bg-green-600 px-3 text-xs font-semibold text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50">{saving ? 'Saving…' : 'Save'}</button>
+          <button type="button" onClick={() => setEditing(false)} disabled={saving} className="inline-flex h-9 items-center rounded-lg border border-gray-300 px-3 text-xs font-semibold text-gray-700 hover:bg-gray-50">Cancel</button>
+        </form>
+      ) : (
+        <button type="button" onClick={() => { setValue(amount ? amount.toFixed(2) : ''); setEditing(true); }} className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-green-600 px-3 text-xs font-semibold text-green-700 hover:bg-green-50">
+          <Pencil className="h-3.5 w-3.5" />{amount ? 'Change amount' : 'Enter amount'}
+        </button>
+      )}
+    </PartRow>
+  );
+}
+
 function TotalBar({ label, amount }: { label: string; amount: number }) {
   return (
     <div className="flex items-baseline justify-between gap-3 border-t-2 border-gray-200 bg-gray-50 px-5 py-4">
@@ -113,14 +156,15 @@ function TotalBar({ label, amount }: { label: string; amount: number }) {
   );
 }
 
-/** Where the cooperative's money is: share capital, savings, loans, machinery, Kadiwa Store, trucking and others. */
-export function CapitalBreakdownModal({ stats, onClose, onRecordOther }: { stats: Stats; onClose: () => void; onRecordOther: () => void }) {
+/** Where the cooperative's money is: share capital, savings, loans, machinery, Kadiwa Store, trucking, PCIC income and others. */
+export function CapitalBreakdownModal({ stats, onClose, onRecordOther, onChanged }: { stats: Stats; onClose: () => void; onRecordOther: () => void; onChanged: () => void }) {
   const parts = stats.capital?.parts ?? [];
   return (
-    <Window id="capital-title" title="Capital" subtitle="The cash the cooperative holds, all records to date" onClose={onClose} footer={<TotalBar label="Total Capital" amount={stats.capital?.total ?? 0} />}>
+    <Window id="capital-title" title="Capital" subtitle={`The cash the cooperative holds, all records to date (share capital: ${stats.year ?? 'this year'} only)`} onClose={onClose} footer={<TotalBar label="Total Capital" amount={stats.capital?.total ?? 0} />}>
       <ul className="divide-y divide-gray-100">
         {parts.map((part) => part.key === 'others'
           ? <OthersRow key={part.key} stats={stats} onRecord={onRecordOther} capital={{ total: part.amount }} />
+          : part.key === 'pcic' ? <PcicRow key={part.key} stats={stats} amount={part.amount} onChanged={onChanged} />
           : <PartRow key={part.key} icon={CAPITAL_PARTS[part.key]?.icon ?? CircleDollarSign} title={part.label} amount={part.amount} text={CAPITAL_PARTS[part.key]?.text ?? ''} href={CAPITAL_PARTS[part.key]?.href} module={CAPITAL_PARTS[part.key]?.module} />)}
       </ul>
     </Window>
@@ -138,7 +182,7 @@ export function NetIncomeBreakdownModal({ stats, onClose, onRecordOther }: { sta
         <OthersRow stats={stats} onRecord={onRecordOther} />
       </ul>
       <TotalBar label={`Total Net Income of Operation${stats.year ? ` ${stats.year}` : ''}`} amount={stats.netIncome} />
-      <p className="px-5 pb-4 pt-3 text-xs text-gray-500">The statutory funds, dividends and patronage refunds are taken from the Ending Balance (Cash Ledger), not from this figure.</p>
+      <p className="px-5 pb-4 pt-3 text-xs text-gray-500">The statutory funds, dividends and patronage refunds are taken from the Cash Ledger (receipts minus disbursements), not from this figure.</p>
     </Window>
   );
 }

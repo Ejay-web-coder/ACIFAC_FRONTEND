@@ -73,9 +73,9 @@ export function AdminDashboard() {
   const stats = data?.stats;
   const loading = !data && !loadError;
   // The Share Capital card: up to the end of last year plus what was added in the operation year
-  // (the Share Capital line of the Capital breakdown from an older backend).
+  // (the all-time total from an older backend). The Capital card counts only the operation year's.
   const byYear = stats?.shareCapitalByYear;
-  const shareCapital = byYear ? (Math.round(byYear.carried * 100) + Math.round(byYear.added * 100)) / 100 : stats?.capital?.parts.find((part) => part.key === 'shareCapital')?.amount;
+  const shareCapital = byYear ? (Math.round(byYear.carried * 100) + Math.round(byYear.added * 100)) / 100 : stats?.shareCapital;
   // This year's Cash Ledger: receipts minus disbursements.
   const overall = stats?.overallIncome;
 
@@ -157,7 +157,7 @@ export function AdminDashboard() {
       </div>
 
       {openBand && <ShareCapitalMembersModal band={openBand} onClose={() => setOpenBand(null)} />}
-      {view === 'capital' && stats && <CapitalBreakdownModal stats={stats} onClose={() => setView(null)} onRecordOther={() => recordOther('capital')} />}
+      {view === 'capital' && stats && <CapitalBreakdownModal stats={stats} onClose={() => setView(null)} onRecordOther={() => recordOther('capital')} onChanged={loadDashboard} />}
       {view === 'income' && stats && <NetIncomeBreakdownModal stats={stats} onClose={() => setView(null)} onRecordOther={() => recordOther('income')} />}
       {view === 'overall' && <OverallIncomeModal initialYear={overall?.year} onClose={() => setView(null)} />}
       {view === 'other' && <OtherIncomeModal onClose={() => setView(otherFrom)} onChanged={loadDashboard} />}
