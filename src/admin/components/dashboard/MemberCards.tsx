@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Too
 import { LoaderCircle, Search, X } from 'lucide-react';
 import { fetchShareCapitalBandMembers, type AdminDashboardData, type ShareCapitalBandMember } from '../../../app/services/authApi';
 import { Pagination } from '../../../app/components/common/UiKit';
+import { useLiveRefresh } from '../../../lib/liveUpdates';
 import { usePagination } from '../../../app/components/common/usePagination';
 
 // The members cards of the admin dashboard: who has a login account, and how
@@ -101,14 +102,16 @@ export function ShareCapitalMembersModal({ band, onClose }: { band: ShareCapital
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const info = SHARE_CAPITAL_BANDS[band];
+  const [changes, setChanges] = useState(0);
+  useLiveRefresh(['members', 'share_contributions'], () => setChanges((count) => count + 1));
 
   useEffect(() => {
     let cancelled = false;
     fetchShareCapitalBandMembers(band)
-      .then((response) => { if (!cancelled) setMembers(response.members); })
+      .then((response) => { if (!cancelled) { setMembers(response.members); setError(''); } })
       .catch((reason) => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Unable to load the members.'); });
     return () => { cancelled = true; };
-  }, [band]);
+  }, [band, changes]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };

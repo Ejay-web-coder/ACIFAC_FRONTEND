@@ -15,6 +15,9 @@ const api = vi.hoisted(() => ({ fetchSavedRecord: vi.fn(), saveRecord: vi.fn() }
 const confirm = vi.hoisted(() => ({ confirmAction: vi.fn() }));
 vi.mock('../../src/admin/components/financial/financialRecordApi', () => api);
 vi.mock('../../src/app/components/common/ConfirmDialog', () => confirm);
+// Live updates: calling this is another admin's change arriving.
+const live = vi.hoisted(() => ({ change: () => {} }));
+vi.mock('../../src/lib/liveUpdates', () => ({ useLiveRefresh: (_tables: string[], onChange: () => void) => { live.change = onChange; } }));
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -135,6 +138,21 @@ describe('Financial Record: Save for every admin', () => {
     expect(current.book.sheets[0].rows[0].client).toBe('Maria');
     expect(current.sync.dirty).toBe(false);
     expect(current.sync.saved.version).toBe(2);
+  });
+
+  it('another admin saves while it is open: shown at once, but never over unsaved changes', async () => {
+    api.fetchSavedRecord.mockResolvedValue({ book: withMachine('KUBOTA'), version: 1, savedBy: 'Ms. A', savedAt: null });
+    await open();
+    api.fetchSavedRecord.mockResolvedValue({ book: withMachine('KUBOTA', 'Maria'), version: 2, savedBy: 'Mr. B', savedAt: null });
+    await act(async () => { live.change(); });
+    expect(current.book.sheets[0].rows[0].client).toBe('Maria');
+    expect(current.sync.dirty).toBe(false);
+
+    await edit('Pedro');
+    api.fetchSavedRecord.mockResolvedValue({ book: withMachine('KUBOTA', 'Jose'), version: 3, savedBy: 'Mr. B', savedAt: null });
+    await act(async () => { live.change(); });
+    expect(current.book.sheets[0].rows[0].client).toBe('Pedro');
+    expect(current.sync.newer?.version).toBe(3);
   });
 
   it('no connection: the copy in this browser stays, marked offline', async () => {

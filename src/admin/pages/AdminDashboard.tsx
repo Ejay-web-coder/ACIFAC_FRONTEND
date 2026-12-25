@@ -68,6 +68,7 @@ export function AdminDashboard() {
     'members', 'users', 'share_contributions', 'loans', 'loan_payments', 'loan_requests', 'rental_requests', 'machinery_operations', 'kadiwa_sales', 'kadiwa_inventory',
     'machinery_services', 'machinery_service_payments', 'machinery_expenses', 'machinery_period_balances',
     'savings_transactions', 'member_dues', 'member_dues_payments', 'other_income', 'payment_submissions',
+    'machinery_bag_sales', 'machinery_rental_payments', 'pcic_income', 'financial_record_books', 'kadiwa_branches', 'cash_ledger',
   ], loadDashboard, 1000);
 
   const stats = data?.stats;

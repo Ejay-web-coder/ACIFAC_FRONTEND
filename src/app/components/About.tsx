@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Compass, Eye, EyeOff, FileCheck, FileText, FolderOpen, Gem, Scale, LoaderCircle, Network, Pencil, Save, Search, Target, Trash2, Upload, X, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
+import { useLiveRefresh } from '../../lib/liveUpdates';
 import { fetchAbout, saveAbout, type AboutContent } from '../services/aboutApi';
 import {
   deleteLegalDocumentRequest, fetchLegalDocuments, LEGAL_DOCUMENT_CATEGORIES, legalCategoryLabel, updateLegalDocumentRequest, uploadLegalDocumentRequest,
@@ -94,9 +95,11 @@ function MissionVision({ editable }: { editable: boolean }) {
   const [draft, setDraft] = useState<AboutText | null>(null);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
+  const loadAbout = useCallback(() => {
     fetchAbout().then((data) => { setAbout(data); setError(''); }).catch((reason: Error) => setError(reason.message || 'Unable to load the mission and vision.'));
   }, []);
+  useEffect(() => { loadAbout(); }, [loadAbout]);
+  useLiveRefresh(['about_content'], loadAbout);
 
   const save = async () => {
     if (!draft || saving) return;
@@ -193,6 +196,7 @@ function DocumentLibrary({ section, editable }: { section: DocumentSection; edit
     fetchLegalDocuments(section).then(({ data }) => { setDocuments(data); setError(''); }).catch((reason: Error) => setError(reason.message || 'Unable to load the documents.'));
   }, [section]);
   useEffect(() => { load(); }, [load]);
+  useLiveRefresh(['legal_documents'], load);
 
   // One file at a time, so a failed one does not stop the others.
   const upload = async (event: React.ChangeEvent<HTMLInputElement>) => {

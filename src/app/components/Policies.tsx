@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, FileText, LoaderCircle, Pencil, Plus, Save, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { useLiveRefresh } from '../../lib/liveUpdates';
 import { createPolicy, deletePolicy, fetchPolicies, updatePolicy, type Policy, type PolicyInput } from '../services/aboutApi';
 import { formatDateTime } from '../../utils/dateTime';
 import { confirmAction } from './common/ConfirmDialog';
@@ -23,9 +24,11 @@ export function Policies({ editable }: { editable: boolean }) {
   // The policy being edited: its id, or 'new' for one being added.
   const [editing, setEditing] = useState<number | 'new' | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     fetchPolicies().then(({ data }) => { setPolicies(data); setError(''); }).catch((reason: Error) => setError(reason.message || 'Unable to load the policies.'));
   }, []);
+  useEffect(() => { load(); }, [load]);
+  useLiveRefresh(['policies'], load);
 
   const remove = async (policy: Policy) => {
     if (!(await confirmAction(`Remove "${policy.title}"? Members will no longer see it.`, { confirmLabel: 'Remove', danger: true }))) return;

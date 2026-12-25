@@ -95,7 +95,7 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
   }, [branch, year]);
 
   useEffect(() => { loadData(); }, [loadData]);
-  useLiveRefresh(['kadiwa_inventory', 'kadiwa_sales'], loadData);
+  useLiveRefresh(['kadiwa_inventory', 'kadiwa_sales', 'kadiwa_sale_members', 'kadiwa_branches'], loadData);
 
   // Only the products of the inventory shown: Groceries or Goods.
   const kindInventory = inventory.filter((item) => item.kind === inventoryKind);

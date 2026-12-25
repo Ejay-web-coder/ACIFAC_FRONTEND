@@ -8,6 +8,7 @@ import { confirmAction } from '../app/components/common/ConfirmDialog';
 import { errorMessage } from '../lib/api';
 import { formatDate, formatDateTime } from '../utils/dateTime';
 import { addCategory, fetchImports, importEntries, undoImport, type LedgerImport } from './api';
+import { useLiveRefresh } from '../lib/liveUpdates';
 import { useCashLedger } from './CashLedgerContext';
 import { orderedCategories } from './calc';
 import { buildImport, planImport, readWorkbookFile, type ImportChoices, type ImportPlan } from './excelImport';
@@ -33,6 +34,7 @@ export function ImportPanel() {
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void loadImports(); }, [year?.id]);
+  useLiveRefresh(['cash_ledger'], () => { void loadImports(); });
 
   const result = useMemo(() => (plan ? buildImport(plan, categories, choices) : null), [plan, categories, choices]);
   if (!year) return null;

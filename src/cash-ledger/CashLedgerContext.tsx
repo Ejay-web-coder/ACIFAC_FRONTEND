@@ -1,9 +1,10 @@
 // Cash Ledger data shared by its tabs: the years, the categories and the
 // selected year's entries, with the ledger rows (debit, credit, running balance)
 // worked out from them. Saving anything reloads the year, so every tab shows
-// the new figures at once.
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+// the new figures at once; so does a change saved by someone else (live updates).
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { errorMessage } from '../lib/api';
+import { useLiveRefresh } from '../lib/liveUpdates';
 import { currentYear, getOperationYear, isPastYear } from '../lib/operationYear';
 import { fetchBook, fetchCategories, fetchParticulars, fetchYears, type LedgerCategory, type LedgerEntry, type LedgerYear } from './api';
 import { buildRows, type LedgerRow } from './calc';
@@ -83,8 +84,12 @@ export function CashLedgerProvider({ children }: { children: ReactNode }) {
     return () => { active = false; };
   }, [loadYears, refreshCategories]);
 
+  // The year on screen: a reload that finishes after another year was picked is dropped.
+  const shownYearId = useRef(yearId);
+  shownYearId.current = yearId;
   const loadBook = useCallback(async (id: number) => {
     const book = await fetchBook(id);
+    if (shownYearId.current !== id) return;
     setYear(book.year);
     setEntries(book.entries);
   }, []);
@@ -120,6 +125,9 @@ export function CashLedgerProvider({ children }: { children: ReactNode }) {
       selectYear(list[0].id);
     }
   }, [loadYears, loadBook, refreshCategories, yearId, selectYear]);
+
+  // A failed reload keeps the figures shown; the next change loads them again.
+  useLiveRefresh(['cash_ledger'], () => { refresh().catch(() => undefined); });
 
   const beginning = year ? centsOf(year.beginningBalance) : 0;
   const rows = useMemo(() => buildRows(beginning, entries), [beginning, entries]);

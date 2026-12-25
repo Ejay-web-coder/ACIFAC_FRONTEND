@@ -67,13 +67,17 @@ export function Analytics({ userRole: _userRole }: AnalyticsProps) {
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   // Re-runs the analytics query only when underlying records change (no polling).
-  useLiveRefresh(['members', 'loans', 'loan_payments', 'loan_requests', 'share_contributions', 'machinery_operations', 'kadiwa_sales'], () => setRefreshKey((key) => key + 1), 2000);
+  useLiveRefresh([
+    'members', 'loans', 'loan_payments', 'loan_requests', 'share_contributions', 'savings_transactions', 'kadiwa_sales', 'kadiwa_inventory', 'kadiwa_branches',
+    'machinery_operations', 'machinery_services', 'machinery_service_payments', 'machinery_expenses', 'machinery_period_balances', 'machinery_bag_sales',
+    'member_dues', 'member_dues_payments', 'other_income', 'financial_record_books',
+  ], () => setRefreshKey((key) => key + 1), 2000);
   const [loading, setLoading] = useState(true);
   const selectionRef = useRef({ month: selectedMonth, year: selectedYear });
   selectionRef.current = { month: selectedMonth, year: selectedYear };
   const calendarRef = useRef({ month: today.getMonth(), year: today.getFullYear() });
 
-  // Live updates are off on serverless hosting, so re-fetch every minute while
+  // On top of the live refresh above, re-fetch every minute while
   // the tab is visible and whenever it becomes visible again. When a new month
   // starts, follow it unless the admin had picked a different month.
   useEffect(() => {

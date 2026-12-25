@@ -51,7 +51,7 @@ export function PatronageDividends() {
     }
   }, [year]);
   useEffect(() => { setData(null); void load(); }, [load]);
-  useLiveRefresh(['member_distributions', 'member_distribution_years'], () => { void load(); });
+  useLiveRefresh(['member_distributions', 'member_distribution_years', 'cash_ledger'], () => { void load(); });
 
   const pick = (member: PickedMember, chosen: DistributionKind | null = null) => { setPicked(member); setKind(chosen); };
   const close = () => { setPicked(null); setKind(null); };

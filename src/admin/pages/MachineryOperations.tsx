@@ -103,7 +103,7 @@ export function MachineryOperations({ userRole }: MachineryOperationsProps) {
   }, [year]);
 
   useEffect(() => { void loadData(); }, [loadData]);
-  useLiveRefresh(['machinery', 'rental_requests', 'machinery_operations'], () => { void loadData(); });
+  useLiveRefresh(['machinery', 'rental_requests', 'machinery_operations', 'machinery_rental_payments'], () => { void loadData(); });
 
   const toggleMaintenance = async (machine: Machinery) => {
     try {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useLiveRefresh } from '../../lib/liveUpdates';
 import { Camera, LoaderCircle, Pencil, Plus, Save, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -243,6 +244,7 @@ export function OrgChartPanel({ editable = false }: { editable?: boolean }) {
     fetchOrgChart().then((data) => { setChart(data); setError(''); }).catch((reason: Error) => setError(reason.message || 'Unable to load the chart.'));
   }, []);
   useEffect(() => { load(); }, [load]);
+  useLiveRefresh(['org_chart_entries', 'org_chart_committees'], load);
 
   // A picture is saved at once (the names wait for Save chart); the draft keeps what was typed.
   const applyPhotoResult = (result: OrgChart, key: string) => {

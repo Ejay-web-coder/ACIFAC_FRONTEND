@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 import { toast } from 'sonner';
 import { confirmAction } from '../../../app/components/common/ConfirmDialog';
 import { ApiError, errorMessage } from '../../../lib/api';
+import { useLiveRefresh } from '../../../lib/liveUpdates';
 import { formatDateTime } from '../../../utils/dateTime';
 import { fetchSavedRecord, saveRecord, type RecordKind, type SavedInfo, type SavedRecord } from './financialRecordApi';
 
@@ -155,19 +156,27 @@ export function useSharedBook<B extends Book>(options: SharedBookOptions<B>): [B
     return () => { active = false; };
   }, [take]);
 
-  // Coming back to the page shows what others saved in the meantime.
+  // Shows what others saved in the meantime. An answer that a save here overtook is dropped.
+  const checkSaved = useCallback(() => {
+    if (savingRef.current) return;
+    const version = savedRef.current.version;
+    fetchSavedRecord(optionsRef.current.kind)
+      .then((remote) => {
+        if (savingRef.current || savedRef.current.version !== version) return;
+        setStatus('ready');
+        take(remote, false);
+      })
+      .catch(() => { /* tried again on the next change or visit */ });
+  }, [take]);
+
+  // Within seconds of another admin's Save (live updates), and on coming back to the page.
+  useLiveRefresh(['financial_record_books'], checkSaved);
   useEffect(() => {
     let last = Date.now();
     const check = () => {
-      if (document.visibilityState !== 'visible' || savingRef.current || Date.now() - last < 5000) return;
+      if (document.visibilityState !== 'visible' || Date.now() - last < 5000) return;
       last = Date.now();
-      fetchSavedRecord(optionsRef.current.kind)
-        .then((remote) => {
-          if (savingRef.current) return;
-          setStatus('ready');
-          take(remote, false);
-        })
-        .catch(() => { /* tried again on the next visit */ });
+      checkSaved();
     };
     window.addEventListener('focus', check);
     document.addEventListener('visibilitychange', check);
@@ -175,7 +184,7 @@ export function useSharedBook<B extends Book>(options: SharedBookOptions<B>): [B
       window.removeEventListener('focus', check);
       document.removeEventListener('visibilitychange', check);
     };
-  }, [take]);
+  }, [checkSaved]);
 
   const save = useCallback(async () => {
     if (savingRef.current) return;

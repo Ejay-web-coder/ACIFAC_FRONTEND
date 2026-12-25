@@ -9,6 +9,7 @@ import {
 } from '../../../app/services/otherIncomeApi';
 import { confirmAction } from '../../../app/components/common/ConfirmDialog';
 import { apiPut, errorMessage } from '../../../lib/api';
+import { useLiveRefresh } from '../../../lib/liveUpdates';
 import { dateOnlyToday, formatDate, formatDateTime } from '../../../utils/dateTime';
 import { fetchLedgerIncome, type LedgerIncome } from '../../../cash-ledger/api';
 
@@ -215,6 +216,8 @@ export function OverallIncomeModal({ initialYear, onClose }: { initialYear?: num
   const [year, setYear] = useState<number | undefined>(initialYear);
   const [data, setData] = useState<LedgerIncome | null>(null);
   const [loadError, setLoadError] = useState('');
+  const [changes, setChanges] = useState(0);
+  useLiveRefresh(['cash_ledger'], () => setChanges((count) => count + 1));
 
   useEffect(() => {
     let current = true;
@@ -223,7 +226,7 @@ export function OverallIncomeModal({ initialYear, onClose }: { initialYear?: num
       .then((result) => { if (current) setData(result); })
       .catch((error) => { if (current) setLoadError(errorMessage(error, 'Unable to load the Cash Ledger.')); });
     return () => { current = false; };
-  }, [year]);
+  }, [year, changes]);
 
   const shown = data && (year === undefined || data.year === year) ? data : null;
   const years = data ? [...new Set([...(data.years ?? []), data.year])].sort((a, b) => b - a) : [];
@@ -293,6 +296,7 @@ export function OtherIncomeModal({ onClose, onChanged }: { onClose: () => void; 
       .catch((error) => setLoadError(errorMessage(error, 'Unable to load other income.')));
   }, []);
   useEffect(() => { load(); }, [load]);
+  useLiveRefresh(['other_income'], load);
 
   // The choices for the source, kept by the office. While they cannot be loaded, the first six are suggested and cannot be edited.
   const [sources, setSources] = useState<OtherIncomeSource[] | null>(null);
@@ -306,6 +310,7 @@ export function OtherIncomeModal({ onClose, onChanged }: { onClose: () => void; 
       .catch((error) => setSourcesError(errorMessage(error, 'Unable to load the choices.')));
   }, []);
   useEffect(() => { loadSources(); }, [loadSources]);
+  useLiveRefresh(['other_income_sources'], loadSources);
   const sourceNames = sources ? sources.map((source) => source.name) : OTHER_INCOME_SOURCES;
   const isChoice = (name: string) => sourceNames.some((source) => source.toLowerCase() === name.trim().replace(/\s+/g, ' ').toLowerCase());
 
