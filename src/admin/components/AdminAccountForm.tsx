@@ -7,7 +7,9 @@ import { checkAdminContact, confirmAdminContactCode, createAdminAccountRequest, 
 // A new administrator account. Every administrator has the same ADMIN role,
 // but their own name and position in the cooperative, both required: the
 // audit log records everything they do under them. The email and mobile
-// number must be free (no other account or member record has them), and each
+// number must be on no other account, except the record of one member: an
+// officer who is also a member keeps their member account and gets this one
+// too, with the same email and number (the member is named under the field). Each
 // is proved with a 6-digit code sent to it, which the new administrator reads
 // out (the number only when text messages are set up on the server).
 
@@ -122,6 +124,8 @@ export function AdminAccountForm({ onCreated, onCancel }: { onCreated: () => voi
     const state = isEmail ? email : phone;
     const value = isEmail ? form.email : form.phone;
     const problem = (isEmail ? checks?.email : checks?.phone)?.problem;
+    // The same person as this member: allowed, and said so under the field.
+    const member = !problem && !checking ? (isEmail ? checks?.email : checks?.phone)?.member : null;
     const Icon = isEmail ? Mail : Phone;
     const wait = Math.max(0, Math.ceil((state.waitUntil - now) / 1000));
     const canSend = Boolean(value.trim()) && !problem && !checking && !state.verified && wait === 0 && (isEmail || smsAvailable);
@@ -141,9 +145,14 @@ export function AdminAccountForm({ onCreated, onCancel }: { onCreated: () => voi
           {state.verified && <button type="button" onClick={() => update(isEmail ? 'email' : 'phone', value)} className="shrink-0 rounded-xl border border-gray-300 px-3 text-sm text-gray-700 hover:bg-gray-50">Change</button>}
         </div>
         {problem ? <span className="mt-1 flex items-start gap-1 text-xs font-normal text-red-600"><XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{problem}</span>
-          : state.verified ? <span className="mt-1 flex items-center gap-1 text-xs font-normal text-green-700"><CheckCircle2 className="h-3.5 w-3.5" />Verified and not used by any other account or member.</span>
-            : !isEmail && !smsAvailable ? <span className="mt-1 block text-xs font-normal text-gray-500">{value.trim() && !checking && checks && !problem ? 'Free to use. ' : ''}No text code needed: the number is only checked against other accounts and members.</span>
-              : <span className="mt-1 block text-xs font-normal text-gray-500">{value.trim() && !checking && checks ? 'Free to use. ' : ''}Send a code and ask the new administrator to read it to you.</span>}
+          : state.verified ? <span className="mt-1 flex items-center gap-1 text-xs font-normal text-green-700"><CheckCircle2 className="h-3.5 w-3.5" />{member ? 'Verified.' : 'Verified and not used by any other account or member.'}</span>
+            : !isEmail && !smsAvailable ? <span className="mt-1 block text-xs font-normal text-gray-500">{value.trim() && !checking && checks && !problem && !member ? 'Free to use. ' : ''}No text code needed: the number is only checked against other accounts and members.</span>
+              : <span className="mt-1 block text-xs font-normal text-gray-500">{value.trim() && !checking && checks && !member ? 'Free to use. ' : ''}Send a code and ask the new administrator to read it to you.</span>}
+        {member && (
+          <span className="mt-1 block rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-xs font-normal text-blue-800">
+            Also in the record of member {member}. Allowed if the new administrator is this member: they sign in to either account with it, and the password they type decides which one opens.
+          </span>
+        )}
         {state.verificationId && !state.verified && (
           <div className="mt-2 flex gap-2">
             <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={state.code} placeholder={`Code sent to ${state.sentTo}`}

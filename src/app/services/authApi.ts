@@ -783,8 +783,12 @@ export interface Account {
   kadiwa_branch_name?: string | null;
 }
 
-/** An email, number or username already taken (problem), or null when it is free. */
-export interface ContactCheck { problem: string | null }
+/**
+ * An email, number or username already taken (problem), or null when it is free.
+ * member: the member whose record has the email or number. It is allowed (the
+ * new administrator is that member, one person with two accounts) and named in the form.
+ */
+export interface ContactCheck { problem: string | null; member?: string | null }
 export interface AdminContactCheck {
   positions: string[];
   /** Whether codes can be sent: by text message to the number, by email to the address. */
