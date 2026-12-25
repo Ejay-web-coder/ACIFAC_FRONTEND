@@ -76,8 +76,10 @@ export function AdminDashboard() {
   // (the all-time total from an older backend). The Capital card counts only the operation year's.
   const byYear = stats?.shareCapitalByYear;
   const shareCapital = byYear ? (Math.round(byYear.carried * 100) + Math.round(byYear.added * 100)) / 100 : stats?.shareCapital;
-  // This year's Cash Ledger: receipts minus disbursements.
+  // This year's Cash Ledger: beginning balance plus receipts minus disbursements, as in the ledger itself.
+  // The patronage and dividend pools come from the net only (without the beginning balance).
   const overall = stats?.overallIncome;
+  const endingBalance = overall ? (Math.round((overall.beginning ?? 0) * 100) + Math.round(overall.net * 100)) / 100 : stats ? 0 : null;
 
   return (
     <div className="space-y-5 md:space-y-6">
@@ -95,8 +97,13 @@ export function AdminDashboard() {
         <StatCard label="Capital" value={formatCurrency(stats?.capital?.total ?? stats?.outstandingLoans)} icon={PhilippinePeso} onClick={() => setView('capital')} detail={<BreakdownHint>Share capital, savings, loans, machinery, Kadiwa Store, trucking and others</BreakdownHint>} tone="green" loading={loading} />
         <StatCard label="Net Income of Operation" value={formatCurrency(stats?.netIncome)} icon={TrendingUp} onClick={() => setView('income')} detail={<BreakdownHint>{year}: Kadiwa Store, machinery, trucking, loan interest and others</BreakdownHint>} tone="soft" loading={loading} />
         <div className="col-span-2 xl:col-span-1">
-          <StatCard label="Ending Balance" value={formatCurrency(overall ? overall.net : stats ? 0 : null)} icon={BookOpenCheck} onClick={() => setView('overall')}
-            detail={<BreakdownHint>{overall && !overall.exists ? `No Cash Ledger year ${overall.year} yet` : `Cash Ledger ${overall?.year ?? ''}: receipts minus disbursements; patronage and dividends come from it`}</BreakdownHint>}
+          <StatCard label="Ending Balance" value={formatCurrency(endingBalance)} icon={BookOpenCheck} onClick={() => setView('overall')}
+            detail={<BreakdownHint>
+              {overall?.exists && overall.beginning !== undefined && (
+                <span className="mb-1 flex items-baseline justify-between gap-2 text-[11px] text-gray-500">Beginning balance {overall.year}<span className="font-semibold tabular-nums text-gray-600">{formatCurrency(overall.beginning)}</span></span>
+              )}
+              {overall && !overall.exists ? `No Cash Ledger year ${overall.year} yet` : `Cash Ledger ${overall?.year ?? ''}: beginning balance plus receipts minus disbursements`}
+            </BreakdownHint>}
             tone="soft" loading={loading} />
         </div>
       </div>

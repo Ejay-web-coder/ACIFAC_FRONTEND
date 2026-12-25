@@ -103,6 +103,8 @@ export interface LedgerIncome {
   year: number;
   exists: boolean;
   isClosed: boolean;
+  /** The year's beginning balance; not part of the net. */
+  beginning?: number;
   receipts: number;
   disbursements: number;
   net: number;

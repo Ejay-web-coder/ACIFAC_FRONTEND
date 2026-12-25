@@ -207,9 +207,9 @@ function CategoryList({ title, rows, total, empty }: { title: string; rows: Arra
 }
 
 /**
- * The overall income from the Cash Ledger for a year: receipts by category,
- * disbursements by category, receipts minus disbursements, and how that is set
- * aside and shared out (the Patronage & Dividends pools come from it).
+ * The ending balance from the Cash Ledger for a year: the beginning balance, receipts
+ * and disbursements by category, and how receipts minus disbursements (without the
+ * beginning balance) is set aside and shared out in Patronage & Dividends.
  */
 export function OverallIncomeModal({ initialYear, onClose }: { initialYear?: number; onClose: () => void }) {
   const [year, setYear] = useState<number | undefined>(initialYear);
@@ -229,8 +229,8 @@ export function OverallIncomeModal({ initialYear, onClose }: { initialYear?: num
   const years = data ? [...new Set([...(data.years ?? []), data.year])].sort((a, b) => b - a) : [];
 
   return (
-    <Window id="overall-income-title" title="Ending Balance" subtitle="From the Cash Ledger: receipts minus disbursements" onClose={onClose} wide
-      footer={shown?.exists ? <TotalBar label={`Ending Balance ${shown.year}`} amount={shown.net} /> : undefined}>
+    <Window id="overall-income-title" title="Ending Balance" subtitle="From the Cash Ledger: beginning balance plus receipts minus disbursements" onClose={onClose} wide
+      footer={shown?.exists ? <TotalBar label={`Ending Balance ${shown.year}`} amount={(Math.round((shown.beginning ?? 0) * 100) + Math.round(shown.net * 100)) / 100} /> : undefined}>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-5 py-3">
         <label className="text-sm font-medium text-gray-700">
           Year
@@ -247,12 +247,16 @@ export function OverallIncomeModal({ initialYear, onClose }: { initialYear?: num
           ) : (
             <>
               <div className="divide-y divide-gray-100">
+                {shown.beginning !== undefined && (
+                  <div className="flex justify-between gap-3 px-5 py-3 text-sm font-semibold text-gray-900"><span>Beginning balance {shown.year}</span><span className="tabular-nums">{peso(shown.beginning)}</span></div>
+                )}
                 <CategoryList title="Receipts (income)" rows={shown.income} total={shown.receipts} empty="No receipts entered yet." />
                 <CategoryList title="Disbursements (expenses)" rows={shown.expenses} total={shown.disbursements} empty="No disbursements entered yet." />
               </div>
               <section className="border-t border-gray-200 px-5 py-4">
                 <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-500">How it is set aside and shared out</h3>
                 <dl className="mt-2 space-y-1 text-sm">
+                  <div className="mb-1 flex justify-between gap-3 border-b border-gray-200 pb-2 font-semibold text-gray-900"><dt>Receipts minus disbursements</dt><dd className="tabular-nums">{peso(shown.net)}</dd></div>
                   {shown.statutoryFunds.map((fund) => (
                     <div key={fund.key} className="flex justify-between gap-3"><dt className="text-gray-700">{FUND_NAMES[fund.key] ?? fund.label} ({fund.percent}%)</dt><dd className="tabular-nums text-gray-900">{peso(fund.amount)}</dd></div>
                   ))}
@@ -262,7 +266,7 @@ export function OverallIncomeModal({ initialYear, onClose }: { initialYear?: num
                 </dl>
                 <p className="mt-2 text-xs text-gray-500">
                   {shown.net <= 0 ? 'Disbursements are not below receipts, so nothing is set aside or shared out. ' : ''}
-                  Statutory funds are set aside first; the dividends and patronage refund pools are what <Link to="/patronage-dividends" className="font-semibold text-green-700 hover:underline">Patronage &amp; Dividends</Link> shares out to the members.
+                  The beginning balance is not shared out. Statutory funds are set aside first; the dividends and patronage refund pools are what <Link to="/patronage-dividends" className="font-semibold text-green-700 hover:underline">Patronage &amp; Dividends</Link> shares out to the members.
                   {shown.isClosed ? '' : ` ${shown.year} is still open in the Cash Ledger, so these change as entries are added.`}
                 </p>
               </section>

@@ -905,7 +905,7 @@ export interface AdminDashboardData {
     netIncome: number;
     netIncomeBreakdown: { kadiwa: number; machinery: number; trucking?: number; loans: number; others?: number };
     /** Overall income: the operation year's Cash Ledger receipts minus disbursements (exists false when the ledger has no such year). */
-    overallIncome?: { year: number; exists: boolean; receipts: number; disbursements: number; net: number };
+    overallIncome?: { year: number; exists: boolean; /** The year's beginning balance (not part of net); missing from an older backend. */ beginning?: number; receipts: number; disbursements: number; net: number };
     /** Others (in the net income and the capital) by source: membership fees, absence fines and transfer fees collected, other income recorded. */
     othersBreakdown?: { membershipFees: number; duesFines: number; recorded: number };
     /** The same, all time, for the Capital's Others. */
