@@ -277,12 +277,12 @@ export function TruckingRecord() {
       <datalist id={TRUCKS_LIST_ID}>{truckNames.map((name) => <option key={name} value={name} />)}</datalist>
       <input ref={fileInput} type="file" accept=".xlsx,.xls,.xlsm,.csv" className="hidden" onChange={(event) => void onFile(event)} />
 
-      <header className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-        <div className="min-w-0">
+      <header className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
+        <div className="min-w-0 flex-[1_1_18rem]">
           <h1 className="text-3xl font-bold tracking-tight text-gray-900">Trucking record</h1>
           <SyncLine sync={sync} label="trucking record" />
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           <button type="button" onClick={() => fileInput.current?.click()} disabled={busy !== null} className={outlineButton}>
             {busy === 'read' ? 'Reading…' : 'Import Excel'}
           </button>
@@ -433,50 +433,56 @@ function TruckSummary({ sheet, cells, totals }: { sheet: TruckSheet; cells: Map<
   const shown = owing.slice(0, 3);
   const owed = columns.utang !== 0;
 
+  // The band is laid out by its own width, not the window's: three panels side by
+  // side when there is room, else net income and utang above the bars, else one
+  // under another. The big amounts size themselves to their panel, so they are
+  // never cut off.
   return (
-    <section className="grid overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm lg:grid-cols-[minmax(0,26fr)_minmax(0,50fr)_minmax(0,20fr)]" aria-label="Summary">
-      <div className="flex flex-col justify-between gap-8 bg-green-800 px-7 py-7 text-white">
-        <div>
-          <p className="text-base font-medium text-green-50">Net income</p>
-          <p className="mt-1 text-4xl font-bold tabular-nums tracking-tight sm:text-5xl">{formatPeso(columns.netIncome)}</p>
+    <section className="@container overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm" aria-label="Summary">
+      <div className="grid @2xl:grid-cols-2 @5xl:grid-cols-[minmax(0,26fr)_minmax(0,50fr)_minmax(0,20fr)]">
+        <div className="@container flex flex-col justify-between gap-6 bg-green-800 px-7 py-7 text-white">
+          <div>
+            <p className="text-base font-medium text-green-50">Net income</p>
+            <p className="mt-1 text-[clamp(1.75rem,13cqi,3rem)] font-bold leading-tight tabular-nums tracking-tight [overflow-wrap:anywhere]">{formatPeso(columns.netIncome)}</p>
+          </div>
+          <p className="text-sm leading-relaxed text-green-50">
+            Maintenance plus coop, from <strong className="font-semibold text-white">{totals.trips} {totals.trips === 1 ? 'trip' : 'trips'}</strong> carrying {formatCell(columns.netKg) || '0'} kg
+          </p>
         </div>
-        <p className="text-sm leading-relaxed text-green-50">
-          Maintenance plus coop, from <strong className="font-semibold text-white">{totals.trips} {totals.trips === 1 ? 'trip' : 'trips'}</strong> carrying {formatCell(columns.netKg) || '0'} kg
-        </p>
-      </div>
 
-      <div className="px-7 py-6">
-        <dl className="grid grid-cols-[minmax(7rem,auto)_minmax(4rem,1fr)_auto] items-center gap-x-4 gap-y-3 sm:grid-cols-[minmax(9rem,auto)_minmax(6rem,1fr)_3rem_auto]">
-          {bars.map(({ label, value, strong }) => {
-            const share = pamasahe > 0 ? (value / pamasahe) * 100 : null;
-            return (
-              <div key={label} className="contents">
-                <dt className="text-sm text-gray-800">{label}</dt>
-                <dd className="h-3.5 overflow-hidden rounded-full bg-gray-100" aria-hidden="true">
-                  <div className={`h-full rounded-full ${strong ? 'bg-green-800' : 'bg-green-700/45'}`} style={{ width: `${share === null ? 0 : Math.min(100, Math.max(0, share))}%` }} />
-                </dd>
-                <dd className="hidden text-right text-sm tabular-nums text-gray-500 sm:block">{share === null ? '-' : `${Math.round(share)}%`}</dd>
-                <dd className="text-right text-base font-semibold tabular-nums text-gray-900">{formatPeso(value)}</dd>
-              </div>
-            );
-          })}
-        </dl>
-        <p className="mt-4 text-sm text-gray-500">Bars show each amount as a share of pamasahe.</p>
-      </div>
+        <div className="@container min-w-0 px-6 py-6 @2xl:col-span-2 @2xl:row-start-2 @2xl:border-t @2xl:border-gray-100 @5xl:col-span-1 @5xl:col-start-2 @5xl:row-start-1 @5xl:border-t-0">
+          <dl className="grid grid-cols-[minmax(0,auto)_minmax(2.5rem,1fr)_auto] items-center gap-x-3 gap-y-3 @md:grid-cols-[minmax(0,auto)_minmax(3rem,1fr)_2.75rem_auto] @md:gap-x-4">
+            {bars.map(({ label, value, strong }) => {
+              const share = pamasahe > 0 ? (value / pamasahe) * 100 : null;
+              return (
+                <div key={label} className="contents">
+                  <dt className="text-sm text-gray-800">{label}</dt>
+                  <dd className="h-3.5 overflow-hidden rounded-full bg-gray-100" aria-hidden="true">
+                    <div className={`h-full rounded-full ${strong ? 'bg-green-800' : 'bg-green-700/45'}`} style={{ width: `${share === null ? 0 : Math.min(100, Math.max(0, share))}%` }} />
+                  </dd>
+                  <dd className="hidden text-right text-sm tabular-nums text-gray-500 @md:block">{share === null ? '-' : `${Math.round(share)}%`}</dd>
+                  <dd className="whitespace-nowrap text-right text-[clamp(0.875rem,3.6cqi,1rem)] font-semibold tabular-nums text-gray-900">{formatPeso(value)}</dd>
+                </div>
+              );
+            })}
+          </dl>
+          <p className="mt-4 text-sm text-gray-500">Bars show each amount as a share of pamasahe.</p>
+        </div>
 
-      <div className={`border-t px-7 py-6 lg:border-l lg:border-t-0 ${owed ? 'border-amber-100 bg-amber-50/70' : 'border-gray-100 bg-gray-50'}`}>
-        <p className={`text-base font-medium ${owed ? 'text-amber-800' : 'text-gray-600'}`}>Utang</p>
-        <p className={`mt-1 text-3xl font-bold tabular-nums tracking-tight ${owed ? 'text-amber-700' : 'text-gray-500'}`}>{formatPeso(columns.utang)}</p>
-        {owing.length === 0 ? (
-          <p className="mt-3 text-sm text-gray-500">Nothing owed on this truck.</p>
-        ) : (
-          <ul className="mt-3 space-y-1 text-sm text-amber-800">
-            {shown.map((item) => (
-              <li key={item.id}>{item.name}, row {item.row}{owing.length > 1 ? `: ${formatPeso(item.amount)}` : ''}</li>
-            ))}
-            {owing.length > shown.length && <li>and {owing.length - shown.length} more</li>}
-          </ul>
-        )}
+        <div className={`@container min-w-0 border-t px-7 py-6 @2xl:col-start-2 @2xl:row-start-1 @2xl:border-l @2xl:border-t-0 @5xl:col-start-3 ${owed ? 'border-amber-100 bg-amber-50/70' : 'border-gray-100 bg-gray-50'}`}>
+          <p className={`text-base font-medium ${owed ? 'text-amber-800' : 'text-gray-600'}`}>Utang</p>
+          <p className={`mt-1 text-[clamp(1.5rem,13cqi,1.875rem)] font-bold leading-tight tabular-nums tracking-tight [overflow-wrap:anywhere] ${owed ? 'text-amber-700' : 'text-gray-500'}`}>{formatPeso(columns.utang)}</p>
+          {owing.length === 0 ? (
+            <p className="mt-3 text-sm text-gray-500">Nothing owed on this truck.</p>
+          ) : (
+            <ul className="mt-3 space-y-1 text-sm text-amber-800">
+              {shown.map((item) => (
+                <li key={item.id}>{item.name}, row {item.row}{owing.length > 1 ? `: ${formatPeso(item.amount)}` : ''}</li>
+              ))}
+              {owing.length > shown.length && <li>and {owing.length - shown.length} more</li>}
+            </ul>
+          )}
+        </div>
       </div>
     </section>
   );

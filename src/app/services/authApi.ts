@@ -897,6 +897,8 @@ export interface AdminDashboardData {
     lowStockItems: number;
     /** The operation year the yearly figures are for (Settings > Annual Book). */
     year?: number;
+    /** The Share Capital card (absent from an older backend): paid up to December 31 of the year before the operation year, and added in it. */
+    shareCapitalByYear?: { year: number; carried: number; added: number };
     /** The operation year's Kadiwa net sales + machinery income less expenses + the trucking record's net income + loan interest and penalties collected + others. */
     netIncome: number;
     netIncomeBreakdown: { kadiwa: number; machinery: number; trucking?: number; loans: number; others?: number };

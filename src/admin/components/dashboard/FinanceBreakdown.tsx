@@ -138,7 +138,7 @@ export function NetIncomeBreakdownModal({ stats, onClose, onRecordOther }: { sta
         <OthersRow stats={stats} onRecord={onRecordOther} />
       </ul>
       <TotalBar label={`Total Net Income of Operation${stats.year ? ` ${stats.year}` : ''}`} amount={stats.netIncome} />
-      <p className="px-5 pb-4 pt-3 text-xs text-gray-500">The statutory funds, dividends and patronage refunds are taken from the Overall Income (Cash Ledger), not from this figure.</p>
+      <p className="px-5 pb-4 pt-3 text-xs text-gray-500">The statutory funds, dividends and patronage refunds are taken from the Ending Balance (Cash Ledger), not from this figure.</p>
     </Window>
   );
 }
@@ -185,8 +185,8 @@ export function OverallIncomeModal({ initialYear, onClose }: { initialYear?: num
   const years = data ? [...new Set([...(data.years ?? []), data.year])].sort((a, b) => b - a) : [];
 
   return (
-    <Window id="overall-income-title" title="Overall Income" subtitle="From the Cash Ledger: receipts minus disbursements" onClose={onClose} wide
-      footer={shown?.exists ? <TotalBar label={`Overall Income ${shown.year}`} amount={shown.net} /> : undefined}>
+    <Window id="overall-income-title" title="Ending Balance" subtitle="From the Cash Ledger: receipts minus disbursements" onClose={onClose} wide
+      footer={shown?.exists ? <TotalBar label={`Ending Balance ${shown.year}`} amount={shown.net} /> : undefined}>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-5 py-3">
         <label className="text-sm font-medium text-gray-700">
           Year
@@ -199,7 +199,7 @@ export function OverallIncomeModal({ initialYear, onClose }: { initialYear?: num
       {loadError ? <p className="px-5 py-4 text-sm text-red-700" role="alert">{loadError}</p>
         : !shown ? <p className="px-5 py-4 text-sm text-gray-500">Loading…</p>
           : !shown.exists ? (
-            <p className="px-5 py-4 text-sm text-gray-600">The Cash Ledger has no year {shown.year} yet, so there is no overall income for it. Add the year in the Cash Ledger under Settings.</p>
+            <p className="px-5 py-4 text-sm text-gray-600">The Cash Ledger has no year {shown.year} yet, so there is no ending balance for it. Add the year in the Cash Ledger under Settings.</p>
           ) : (
             <>
               <div className="divide-y divide-gray-100">

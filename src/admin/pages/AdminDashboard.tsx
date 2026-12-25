@@ -72,8 +72,10 @@ export function AdminDashboard() {
 
   const stats = data?.stats;
   const loading = !data && !loadError;
-  // The Share Capital line of the Capital breakdown.
-  const shareCapital = stats?.capital?.parts.find((part) => part.key === 'shareCapital')?.amount;
+  // The Share Capital card: up to the end of last year plus what was added in the operation year
+  // (the Share Capital line of the Capital breakdown from an older backend).
+  const byYear = stats?.shareCapitalByYear;
+  const shareCapital = byYear ? (Math.round(byYear.carried * 100) + Math.round(byYear.added * 100)) / 100 : stats?.capital?.parts.find((part) => part.key === 'shareCapital')?.amount;
   // This year's Cash Ledger: receipts minus disbursements.
   const overall = stats?.overallIncome;
 
@@ -89,11 +91,11 @@ export function AdminDashboard() {
       {/* Key figures: 2 columns up to small desktops (Overall Income across both), 5 on wide screens */}
       <div className="grid grid-cols-2 gap-3 lg:gap-5 xl:grid-cols-5">
         <StatCard label="Total Members" value={stats ? stats.totalMembers.toLocaleString('en-PH') : ''} icon={Users} href="/admin/members" detail={<MembersByGender stats={stats} />} tone="dark" loading={loading} />
-        <StatCard label="Share Capital" value={formatCurrency(shareCapital)} icon={Coins} detail="Paid-up shares of the members" tone="green" loading={loading} />
+        <StatCard label="Share Capital" value={formatCurrency(shareCapital)} icon={Coins} detail={<ShareCapitalByYear byYear={byYear} />} tone="green" loading={loading} />
         <StatCard label="Capital" value={formatCurrency(stats?.capital?.total ?? stats?.outstandingLoans)} icon={PhilippinePeso} onClick={() => setView('capital')} detail={<BreakdownHint>Share capital, savings, loans, machinery, Kadiwa Store, trucking and others</BreakdownHint>} tone="green" loading={loading} />
         <StatCard label="Net Income of Operation" value={formatCurrency(stats?.netIncome)} icon={TrendingUp} onClick={() => setView('income')} detail={<BreakdownHint>{year}: Kadiwa Store, machinery, trucking, loan interest and others</BreakdownHint>} tone="soft" loading={loading} />
         <div className="col-span-2 xl:col-span-1">
-          <StatCard label="Overall Income" value={formatCurrency(overall ? overall.net : stats ? 0 : null)} icon={BookOpenCheck} onClick={() => setView('overall')}
+          <StatCard label="Ending Balance" value={formatCurrency(overall ? overall.net : stats ? 0 : null)} icon={BookOpenCheck} onClick={() => setView('overall')}
             detail={<BreakdownHint>{overall && !overall.exists ? `No Cash Ledger year ${overall.year} yet` : `Cash Ledger ${overall?.year ?? ''}: receipts minus disbursements; patronage and dividends come from it`}</BreakdownHint>}
             tone="soft" loading={loading} />
         </div>
@@ -175,6 +177,21 @@ function MembersByGender({ stats }: { stats?: Stats }) {
         <span className={`${chip} bg-blue-50 text-blue-800 ring-1 ring-blue-100`}><span className="font-bold tabular-nums">{stats.maleMembers.toLocaleString('en-PH')}</span>Male</span>
         <span className={`${chip} bg-pink-50 text-pink-800 ring-1 ring-pink-100`}><span className="font-bold tabular-nums">{stats.femaleMembers.toLocaleString('en-PH')}</span>Female</span>
         {notStated > 0 && <span className={`${chip} bg-gray-100 text-gray-600`}><span className="font-bold tabular-nums">{notStated.toLocaleString('en-PH')}</span>Not stated</span>}
+      </span>
+    </span>
+  );
+}
+
+/** Under the Share Capital total: what was paid up to the end of last year, plus what was added this operation year. */
+function ShareCapitalByYear({ byYear }: { byYear?: Stats['shareCapitalByYear'] }) {
+  if (!byYear) return <>Paid-up shares of the members</>;
+  const row = 'flex items-baseline justify-between gap-2';
+  return (
+    <span className="block">
+      Paid-up shares of the members
+      <span className="mt-2 block space-y-1 rounded-lg bg-green-50/60 px-2 py-1.5 ring-1 ring-green-100">
+        <span className={row}><span>Up to {byYear.year - 1}</span><span className="font-semibold tabular-nums text-gray-700">{formatCurrency(byYear.carried)}</span></span>
+        <span className={row}><span>+ Added in {byYear.year}</span><span className="font-semibold tabular-nums text-green-700">{formatCurrency(byYear.added)}</span></span>
       </span>
     </span>
   );
