@@ -40,6 +40,8 @@ interface KadiwaStoreProps {
 export function KadiwaStore({ userRole }: KadiwaStoreProps) {
   const [showForm, setShowForm] = useState(false);
   const [showStockForm, setShowStockForm] = useState(false);
+  // A saved sale being corrected.
+  const [editingSale, setEditingSale] = useState<KadiwaSale | null>(null);
   const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
   const [deletingItem, setDeletingItem] = useState<InventoryItem | null>(null);
   const [inventorySearch, setInventorySearch] = useState('');
@@ -469,9 +471,9 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
         <Pagination page={inventoryPages.page} totalPages={inventoryPages.totalPages} total={inventoryPages.total} pageSize={inventoryPages.pageSize} onPageChange={inventoryPages.setPage} onPageSizeChange={inventoryPages.setPageSize} label="products" />
       </div>}
 
-      {activeSection === 'members' && canEdit && <KadiwaMemberPoints branch={branch} refreshKey={historyRefresh} showBranch={showBranchNames} />}
+      {activeSection === 'members' && canEdit && <KadiwaMemberPoints branch={branch} refreshKey={historyRefresh} showBranch={showBranchNames} onChanged={loadData} />}
 
-      {activeSection === 'sales' && <div id="kadiwa-sales" className="scroll-mt-4"><SalesHistory period={historyPeriod} onPeriodChange={setHistoryPeriod} refreshKey={historyRefresh} branch={branch} showBranch={showBranchNames} /></div>}
+      {activeSection === 'sales' && <div id="kadiwa-sales" className="scroll-mt-4"><SalesHistory period={historyPeriod} onPeriodChange={setHistoryPeriod} refreshKey={historyRefresh} branch={branch} showBranch={showBranchNames} onEdit={canEdit ? setEditingSale : undefined} onDeleted={canEdit ? loadData : undefined} /></div>}
 
       {showForm && (
         <NewSaleSheet
@@ -481,6 +483,24 @@ export function KadiwaStore({ userRole }: KadiwaStoreProps) {
           defaultBranchId={formBranches[0]?.id ?? 1}
           onClose={() => setShowForm(false)}
           onSaved={(sale) => { setShowForm(false); setActiveSection('sales'); setHistoryPeriod({ mode: 'day', date: sale.saleDate }); loadData(); }}
+        />
+      )}
+
+      {editingSale && (
+        <NewSaleSheet
+          key={editingSale.id}
+          sale={editingSale}
+          goods={goods}
+          inventory={inventory}
+          branches={branches}
+          defaultBranchId={editingSale.branchId}
+          onClose={() => setEditingSale(null)}
+          onSaved={(sale) => {
+            setEditingSale(null);
+            // A daily view follows the sale to its new date.
+            if (historyPeriod.mode === 'day' && sale.saleDate !== historyPeriod.date) setHistoryPeriod({ mode: 'day', date: sale.saleDate });
+            loadData();
+          }}
         />
       )}
 

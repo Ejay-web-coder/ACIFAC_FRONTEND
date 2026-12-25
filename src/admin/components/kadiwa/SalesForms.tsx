@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, Eye, LoaderCircle, Plus, Printer, ReceiptText, ScanLine, Search, Trash2, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, Eye, LoaderCircle, Pencil, Plus, Printer, ReceiptText, ScanLine, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import {
-  createKadiwaSale, fetchKadiwaSales,
+  createKadiwaSale, deleteKadiwaSale, fetchKadiwaSales, updateKadiwaSale,
   type KadiwaGood, type KadiwaInventoryItem, type KadiwaSale, type KadiwaSaleExpense, type KadiwaSalesLine, type KadiwaSalesReport, type KadiwaBranch, type KadiwaBranchFilter,
 } from '../../../app/services/authApi';
 import { addDateOnlyDays, dateOnlyToday, formatDate, formatTime } from '../../../utils/dateTime';
 import { peso, pricedAtSale, productLabel } from './InventoryForms';
 import { StoreItemsPicker, storeLineProblem, storeSelection, type StorePrices, type StoreQuantities } from './StoreItemsPicker';
 import { MemberPurchaseList, MemberPurchasesInput, memberPurchaseProblem, memberPurchaseTyped, pointsFor, type MemberPurchaseRow } from './MemberPurchases';
+import { amountWithoutLines, changeGood, goodProblem, inventoryForEdit, saleFormStart, type GoodRow } from './saleEdit';
 import { confirmAction } from '../../../app/components/common/ConfirmDialog';
 import { useOperationYear } from '../../../lib/operationYear';
 
@@ -41,7 +42,7 @@ export const saleGross = (sale: Pick<KadiwaSale, 'groceries' | 'vegetables' | 'm
 // ----- New Sale: the daily sales form --------------------------------------------------------------
 
 // Everything sold comes from the store's inventory (Groceries and Goods).
-type SaleTab = 'store' | 'members' | 'expenses';
+type SaleTab = 'goods' | 'store' | 'members' | 'expenses';
 interface ExpenseRow { key: number; description: string; amount: string }
 // rows: what drafts saved before the goods list was taken off kept; it is no longer read.
 interface SaleDraft { saleDate: string; rows?: unknown[]; store: StoreQuantities; storePrices?: StorePrices; expenses: ExpenseRow[]; members?: MemberPurchaseRow[] }
@@ -90,12 +91,19 @@ function writeSaleDraft(draft: SaleDraft | null, key = DRAFT_KEY) {
 // goods: the paper Daily Sales form's goods, for Print blank form only.
 // branches: the open branches the sale can be for (one when the page shows a single branch);
 // only the chosen branch's products can be sold.
-export function NewSaleSheet({ goods, inventory: allInventory, branches, defaultBranchId, onClose, onSaved }: {
+// sale: a saved sale to correct instead of a new one. It opens with what was saved,
+// keeps its branch, and does not touch the unsaved New Sale kept in this browser.
+export function NewSaleSheet({ goods, inventory: allInventory, branches, defaultBranchId, sale, onClose, onSaved }: {
+  sale?: KadiwaSale;
   goods: KadiwaGood[]; inventory: KadiwaInventoryItem[]; branches: KadiwaBranch[]; defaultBranchId: number; onClose: () => void; onSaved: (sale: KadiwaSale) => void;
 }) {
-  const [branchId, setBranchId] = useState(defaultBranchId);
-  const inventory = useMemo(() => allInventory.filter((item) => item.branchId === branchId), [allInventory, branchId]);
-  const draft = useMemo(() => readSaleDraft(), []);
+  const [branchId, setBranchId] = useState(sale?.branchId ?? defaultBranchId);
+  const inventory = useMemo(() => (sale ? inventoryForEdit(allInventory, sale) : allInventory.filter((item) => item.branchId === branchId)), [allInventory, branchId, sale]);
+  const start = useMemo(() => (sale ? saleFormStart(sale) : null), [sale]);
+  const draft = useMemo<SaleDraft | null>(() => (start ? { ...start, expenses: start.expenses.length ? start.expenses : [blankExpense(1)] } : readSaleDraft()), [start]);
+  // Goods typed on the daily form (vendors' and scanned forms): only on a sale being corrected.
+  const [goodRows, setGoodRows] = useState<GoodRow[]>(start?.goods ?? []);
+  const unlisted = sale ? amountWithoutLines(sale) : 0;
   // Quick search: shows only the products that match. What is typed in hidden lines is kept.
   const [search, setSearch] = useState('');
   const [saleDate, setSaleDate] = useState(draft?.saleDate ?? dateOnlyToday());
@@ -113,15 +121,16 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
   const [saving, setSaving] = useState(false);
   const today = dateOnlyToday();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<SaleTab>('store');
+  const [tab, setTab] = useState<SaleTab>(start?.goods.length && !sale?.items.length ? 'goods' : 'store');
   const [printing, setPrinting] = useState(false);
 
-  useEffect(() => { writeSaleDraft({ saleDate, store, storePrices, expenses, members }); }, [saleDate, store, storePrices, expenses, members]);
+  useEffect(() => { if (!sale) writeSaleDraft({ saleDate, store, storePrices, expenses, members }); }, [sale, saleDate, store, storePrices, expenses, members]);
 
   const { selected: storeSelected, revenue: storeTotal, cost: storeCost } = storeSelection(inventory, store, storePrices);
   const changeStore = (update: Parameters<typeof setStore>[0]) => { setError(''); setStore(update); };
   const changeStorePrices = (update: Parameters<typeof setStorePrices>[0]) => { setError(''); setStorePrices(update); };
-  const gross = Math.round(storeTotal * 100) / 100;
+  const goodsTotal = Math.round(goodRows.reduce((sum, row) => sum + (goodProblem(row) ? 0 : Number(row.amount)), 0) * 100) / 100;
+  const gross = Math.round((storeTotal + goodsTotal + unlisted) * 100) / 100;
   // The expenses typed (blank lines are left out) and their total.
   const expenseLines = expenses.filter(expenseTyped);
   const expensesValue = Math.round(expenseLines.reduce((sum, row) => sum + (validMoney(row.amount) ? Number(row.amount) : 0), 0) * 100) / 100;
@@ -135,7 +144,14 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
   const query = search.trim().toLowerCase();
   const typedAnything = storeSelected.length > 0 || expenseLines.length > 0 || memberLines.length > 0;
 
+  const opened = useRef(JSON.stringify([saleDate, store, storePrices, expenses, members, goodRows]));
   const close = async () => {
+    if (sale) {
+      const now = JSON.stringify([saleDate, store, storePrices, expenses, members, goodRows]);
+      if (now !== opened.current && !(await confirmAction('Close without saving your changes to this sale?', { confirmLabel: 'Close', danger: true }))) return;
+      onClose();
+      return;
+    }
     if (typedAnything && !(await confirmAction('Close the sales form? What you typed stays in this browser until you save or clear it.', { confirmLabel: 'Close' }))) return;
     onClose();
   };
@@ -182,7 +198,10 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
     if (!saleDate || saleDate > today) { setError('Enter the date of the sales (not a future date).'); return; }
     const storeProblem = storeSelected.find(({ item, quantity, price }) => storeLineProblem(item, quantity, price));
     if (storeProblem) { setTab('store'); setError(`${productLabel(storeProblem.item)}: ${storeLineProblem(storeProblem.item, storeProblem.quantity, storeProblem.price)}`); return; }
-    if (!storeSelected.length) { setTab('store'); setError('Enter the quantity of at least one product sold.'); return; }
+    const badGood = goodRows.find((row) => goodProblem(row));
+    if (badGood) { setTab('goods'); setError(`${badGood.name}: ${goodProblem(badGood)}`); return; }
+    if (sale && !storeSelected.length && !goodRows.length && !unlisted && !expenseLines.length) { setError('Nothing is left on this sale. Close this and delete the sale instead.'); return; }
+    if (!sale && !storeSelected.length) { setTab('store'); setError('Enter the quantity of at least one product sold.'); return; }
     const badExpense = expenseLines.find((row) => expenseProblem(row));
     if (badExpense) { setTab('expenses'); setError(`Expense ${expenses.indexOf(badExpense) + 1}: ${expenseProblem(badExpense)}`); return; }
     const badMember = memberLines.find((row) => memberPurchaseProblem(row, members));
@@ -191,16 +210,16 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
     if (membersTotal > gross + 0.001) { setTab('members'); setError(`The member purchases (${peso(membersTotal)}) are more than the day's total sales (${peso(gross)}).`); return; }
     setSaving(true);
     try {
-      const response = await createKadiwaSale({
-        branchId,
+      const entry = {
         saleDate,
         expenses: expenseLines.map((row) => ({ description: row.description.trim(), amount: row.amount.trim() })),
-        goods: [],
+        goods: goodRows.map(({ name, unit, category, price, quantity, amount }) => ({ name, unit, category, price: price.trim(), quantity: quantity.trim(), amount: amount.trim() })),
         items: storeSelected.map(({ item, quantity, price }) => ({ inventoryId: item.id, quantity, ...(pricedAtSale(item) ? { price } : {}) })),
         memberPurchases: memberLines.map((row) => ({ memberId: row.member!.id, amount: row.amount.trim() })),
-      });
-      writeSaleDraft(null);
-      toast.success(`Sale saved for ${formatDate(response.sale.saleDate)}`, { description: `${response.sale.seller} · Total ${peso(saleGross(response.sale))} · Net income ${peso(response.sale.netSales)}` });
+      };
+      const response = sale ? await updateKadiwaSale(sale.id, entry) : await createKadiwaSale({ branchId, ...entry });
+      if (!sale) writeSaleDraft(null);
+      toast.success(`Sale ${sale ? 'corrected' : 'saved'} for ${formatDate(response.sale.saleDate)}`, { description: `${response.sale.seller} · Total ${peso(saleGross(response.sale))} · Net income ${peso(response.sale.netSales)}` });
       onSaved(response.sale);
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Unable to save the sale.');
@@ -211,9 +230,9 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
 
   const membersSum = Math.round(memberLines.reduce((sum, row) => sum + (validMoney(row.amount) ? Number(row.amount) : 0), 0) * 100) / 100;
   const netIncome = Math.round((gross - expensesValue - storeCost) * 100) / 100;
-  const branchName = branches.find((branch) => branch.id === branchId)?.name ?? '';
+  const branchName = sale ? sale.branchName ?? '' : branches.find((branch) => branch.id === branchId)?.name ?? '';
   const storeMatches = query ? inventory.filter((item) => `${productLabel(item)} ${item.id} ${item.category}`.toLowerCase().includes(query)).length : inventory.length;
-  const productsOk = storeSelected.length > 0;
+  const productsOk = storeSelected.length > 0 || goodRows.length > 0 || unlisted > 0;
 
   const printBlank = async () => {
     setPrinting(true);
@@ -230,10 +249,39 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
   const scanForm = () => { onClose(); navigate('/ocr'); };
 
   const tabs: Array<{ id: SaleTab; label: string; note: string }> = [
+    ...(start?.goods.length ? [{ id: 'goods' as const, label: 'Goods sold', note: goodRows.length ? peso(goodsTotal) : '' }] : []),
     { id: 'store', label: 'Store inventory', note: query ? `${storeMatches}` : storeSelected.length ? peso(storeTotal) : '' },
     { id: 'members', label: 'Member purchases', note: memberLines.length ? `${memberLines.length}` : '' },
     { id: 'expenses', label: 'Expenses', note: expenseLines.length ? peso(expensesValue) : 'Optional' },
   ];
+
+  const goodsPanel = (
+    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <p className="text-xs text-gray-500">Goods written on the daily form, not from the inventory. A new quantity or price works out the amount again.</p>
+      <ul className="mt-2 space-y-3">
+        {goodRows.map((row) => {
+          const problem = goodProblem(row);
+          return (
+            <li key={row.key} className="rounded-lg border border-gray-200 p-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="min-w-0 truncate text-sm font-semibold text-gray-900">{row.name}{row.unit && <span className="font-normal text-gray-500"> · {row.unit}</span>}</p>
+                <button type="button" onClick={() => { setError(''); setGoodRows((current) => current.filter((other) => other.key !== row.key)); }} className="rounded-lg p-2 text-gray-400 hover:bg-red-50 hover:text-red-600" aria-label={`Take ${row.name} off the sale`}><Trash2 className="h-4 w-4" /></button>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {(['quantity', 'price', 'amount'] as const).map((field) => (
+                  <label key={field} className="text-xs text-gray-600">{field === 'quantity' ? 'Quantity' : field === 'price' ? 'Price' : 'Total amount'}
+                    <input inputMode="decimal" data-field={`good-${field}`} value={row[field]} onChange={(event) => { const { value } = event.target; setError(''); setGoodRows((current) => current.map((other) => (other.key === row.key ? changeGood(other, field, value) : other))); }} className={`${INPUT} mt-1 text-right tabular-nums`} />
+                  </label>
+                ))}
+              </div>
+              {problem && <p className="pt-1 text-xs text-red-600">{problem}</p>}
+            </li>
+          );
+        })}
+      </ul>
+      {!goodRows.length && <p className="p-4 text-center text-sm text-gray-500">Every good was taken off this sale.</p>}
+    </div>
+  );
 
   const expensesPanel = (
     <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
@@ -271,10 +319,10 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
   );
   const saveButtons = (
     <>
-      <button type="submit" disabled={saving} className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-green-700 px-5 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60">{saving ? 'Saving…' : 'Save Sale'}</button>
-      <div className="grid grid-cols-2 gap-2">
+      <button type="submit" disabled={saving} className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-green-700 px-5 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60">{saving ? 'Saving…' : sale ? 'Save Changes' : 'Save Sale'}</button>
+      <div className={`grid gap-2 ${sale ? '' : 'grid-cols-2'}`}>
         <button type="button" onClick={close} className="inline-flex min-h-10 items-center justify-center rounded-xl bg-white px-3 text-sm font-medium text-gray-700 ring-1 ring-gray-300 hover:bg-gray-50">Cancel</button>
-        <button type="button" onClick={clear} className="inline-flex min-h-10 items-center justify-center rounded-xl px-3 text-sm font-medium text-gray-600 hover:bg-gray-100">Clear form</button>
+        {!sale && <button type="button" onClick={clear} className="inline-flex min-h-10 items-center justify-center rounded-xl px-3 text-sm font-medium text-gray-600 hover:bg-gray-100">Clear form</button>}
       </div>
     </>
   );
@@ -286,15 +334,15 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/15"><ReceiptText className="h-5 w-5" /></span>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-medium text-green-100">Kadiwa ng Pangulo</p>
-            <h2 id="new-sale-title" className="text-lg font-bold leading-tight">New Sale</h2>
+            <h2 id="new-sale-title" className="text-lg font-bold leading-tight">{sale ? `Edit Sale ${sale.id}` : 'New Sale'}</h2>
           </div>
-          <button type="button" onClick={() => void printBlank()} disabled={printing} title="Print the Daily Sales form to fill in at the store" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-white/10 px-2.5 text-sm font-medium ring-1 ring-white/30 hover:bg-white/20 disabled:opacity-60">
+          {!sale && <><button type="button" onClick={() => void printBlank()} disabled={printing} title="Print the Daily Sales form to fill in at the store" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-white/10 px-2.5 text-sm font-medium ring-1 ring-white/30 hover:bg-white/20 disabled:opacity-60">
             {printing ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}<span className="hidden sm:inline">Print blank form</span>
           </button>
           <button type="button" onClick={scanForm} title="Scan the filled form in the OCR Scanner to save it here" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-white/10 px-2.5 text-sm font-medium ring-1 ring-white/30 hover:bg-white/20">
             <ScanLine className="h-4 w-4" /><span className="hidden sm:inline">Scan filled form</span>
-          </button>
-          <button type="button" onClick={close} className="rounded-lg p-2 text-white/80 hover:bg-white/10 hover:text-white" aria-label="Close new sale"><X className="h-5 w-5" /></button>
+          </button></>}
+          <button type="button" onClick={close} className="rounded-lg p-2 text-white/80 hover:bg-white/10 hover:text-white" aria-label={sale ? 'Close edit sale' : 'Close new sale'}><X className="h-5 w-5" /></button>
         </div>
 
         {/* Each part of the form is a tab that scrolls on its own; the totals stay in view on the right. */}
@@ -302,7 +350,7 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
           <div className="flex min-h-0 flex-1 flex-col gap-3">
             <div className="grid grid-cols-2 gap-2 rounded-xl border border-gray-200 bg-white p-3 sm:gap-3 md:grid-cols-[minmax(0,1fr)_10rem_minmax(0,1.4fr)]">
               <label className="text-xs font-semibold text-gray-700">Branch
-                {branches.length > 1 ? (
+                {!sale && branches.length > 1 ? (
                   <select value={branchId} onChange={(event) => { setBranchId(Number(event.target.value)); setError(''); }} className={`${INPUT} mt-1 font-normal`}>
                     {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
                   </select>
@@ -317,7 +365,8 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
                   <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') goToFirstResult(); }} autoComplete="off" placeholder="Pork, tuna, saging…" aria-label="Search the store's products" className={`${INPUT} pl-9`} />
                 </span>
               </label>
-              {draft && !query && <p className="col-span-2 text-xs text-amber-700 md:col-span-3">Unsaved entries from before were brought back. Use Clear form to start over.</p>}
+              {sale && <p className="col-span-2 text-xs text-gray-600 md:col-span-3">The stock shown includes what this sale took. Products already on it keep the price and cost they were sold at.{unlisted > 0 && ` ${peso(unlisted)} of this sale has no product listed; it stays as it is.`}</p>}
+              {!sale && draft && !query && <p className="col-span-2 text-xs text-amber-700 md:col-span-3">Unsaved entries from before were brought back. Use Clear form to start over.</p>}
             </div>
 
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white">
@@ -333,6 +382,7 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
                   );
                 })}
               </div>
+              {tab === 'goods' && goodsPanel}
               {tab === 'store' && <StoreItemsPicker inventory={inventory} quantities={store} onChange={changeStore} prices={storePrices} onPriceChange={changeStorePrices} showProblems={showProblems} query={query} />}
               {tab === 'members' && <MemberPurchasesInput rows={members} onChange={changeMember} onAdd={addMember} onRemove={removeMember} showProblems={showProblems} salesTotal={gross} />}
               {tab === 'expenses' && expensesPanel}
@@ -348,6 +398,7 @@ export function NewSaleSheet({ goods, inventory: allInventory, branches, default
             </div>
             <div className="border-t border-gray-100 pt-2">
               {summaryLine(<>Store inventory <span className="text-gray-400">({storeSelected.length} {storeSelected.length === 1 ? 'product' : 'products'})</span></>, peso(storeTotal), 'store')}
+              {goodRows.length > 0 && summaryLine('Goods sold', peso(goodsTotal), 'goods')}
               {storeCost > 0 && summaryLine('Cost of products sold', `−${peso(storeCost)}`, 'store', true)}
               {summaryLine(<>Member purchases <span className="text-gray-400">({pointsFor(membersSum).toLocaleString('en-PH', { maximumFractionDigits: 2 })} points)</span></>, peso(membersSum), 'members', true)}
               {summaryLine('Expenses', `−${peso(expensesValue)}`, 'expenses')}
@@ -422,7 +473,7 @@ const MODES: Array<{ key: SalesPeriodMode; label: string }> = [
   { key: 'all', label: 'Overall' },
 ];
 
-export function SalesHistory({ period, onPeriodChange, refreshKey, branch = 'all', showBranch = false }: { period: SalesPeriod; onPeriodChange: (period: SalesPeriod) => void; refreshKey: number; branch?: KadiwaBranchFilter; showBranch?: boolean }) {
+export function SalesHistory({ period, onPeriodChange, refreshKey, branch = 'all', showBranch = false, onEdit, onDeleted }: { onEdit?: (sale: KadiwaSale) => void; onDeleted?: () => void; period: SalesPeriod; onPeriodChange: (period: SalesPeriod) => void; refreshKey: number; branch?: KadiwaBranchFilter; showBranch?: boolean }) {
   const range = periodRange(period);
   const today = dateOnlyToday();
   const [sales, setSales] = useState<KadiwaSale[]>([]);
@@ -446,6 +497,27 @@ export function SalesHistory({ period, onPeriodChange, refreshKey, branch = 'all
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [range.from, range.to, overall, refreshKey, branch, year]);
+
+  // A wrong or repeated sale: administrators only (onEdit and onDeleted are given to them).
+  const [deletingId, setDeletingId] = useState('');
+  const remove = async (sale: KadiwaSale) => {
+    if (deletingId) return;
+    const effects = [sale.items.length ? 'its store items go back to the stock' : '', sale.memberPurchases.length ? 'its members lose the points from it' : ''].filter(Boolean);
+    if (!(await confirmAction(`Delete sale ${sale.id} of ${formatDate(sale.saleDate)}, ${peso(saleGross(sale))}? It leaves every total and report${effects.length ? `, ${effects.join(', and ')}` : ''}. This cannot be undone.`, { confirmLabel: 'Delete', danger: true }))) return;
+    setDeletingId(sale.id);
+    try {
+      const result = await deleteKadiwaSale(sale.id);
+      setOpenSale(null);
+      setSales((current) => current.filter((row) => row.id !== sale.id));
+      toast.success(`Sale ${sale.id} deleted`, { description: [result.stockReturned ? 'Its store items are back in stock.' : '', result.scansToReview ? 'Its scanned form is back in review in the OCR Scanner.' : ''].filter(Boolean).join(' ') || undefined });
+      onDeleted?.();
+    } catch (deleteError) {
+      toast.error('The sale was not deleted', { description: deleteError instanceof Error ? deleteError.message : 'Please try again.' });
+    } finally {
+      setDeletingId('');
+    }
+  };
+  const edit = (sale: KadiwaSale) => { setOpenSale(null); onEdit?.(sale); };
 
   const query = search.trim().toLowerCase();
   const shownSales = query ? sales.filter((sale) => `${sale.id} ${sale.seller}`.toLowerCase().includes(query)) : sales;
@@ -540,8 +612,8 @@ export function SalesHistory({ period, onPeriodChange, refreshKey, branch = 'all
               </div>
               <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200">
                 {shownSales.map((sale) => (
-                  <li key={sale.id}>
-                    <button type="button" onClick={() => setOpenSale(sale)} className="flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-green-50/50 sm:px-4" aria-label={`View sale ${sale.id} by ${sale.seller}`}>
+                  <li key={sale.id} className="flex items-center">
+                    <button type="button" onClick={() => setOpenSale(sale)} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-3 text-left hover:bg-green-50/50 sm:px-4" aria-label={`View sale ${sale.id} by ${sale.seller}`}>
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-semibold text-gray-900">{sale.seller}</p>
                         <p className="text-xs text-gray-500">{formatDate(sale.saleDate)} · {sale.id}{showBranch && sale.branchName ? ` · ${sale.branchName}` : ''} · {saleContents(sale)}</p>
@@ -552,6 +624,12 @@ export function SalesHistory({ period, onPeriodChange, refreshKey, branch = 'all
                       </div>
                       <Eye className="h-4 w-4 shrink-0 text-green-700" />
                     </button>
+                    {onEdit && onDeleted && (
+                      <span className="flex shrink-0 items-center pr-2">
+                        <button type="button" onClick={() => edit(sale)} className="rounded-lg p-2 text-green-700 hover:bg-green-50" aria-label={`Edit sale ${sale.id}`} title="Edit"><Pencil className="h-4 w-4" /></button>
+                        <button type="button" onClick={() => void remove(sale)} disabled={Boolean(deletingId)} className="rounded-lg p-2 text-red-600 hover:bg-red-50 disabled:opacity-40" aria-label={`Delete sale ${sale.id}`} title="Delete"><Trash2 className="h-4 w-4" /></button>
+                      </span>
+                    )}
                   </li>
                 ))}
                 {!shownSales.length && <li className="px-4 py-6 text-center text-sm text-gray-500">No sale matches your search.</li>}
@@ -561,7 +639,12 @@ export function SalesHistory({ period, onPeriodChange, refreshKey, branch = 'all
         </>
       )}
 
-      {openSale && <SaleSheetModal sale={openSale} onClose={() => setOpenSale(null)} />}
+      {openSale && <SaleSheetModal sale={openSale} onClose={() => setOpenSale(null)} actions={onEdit && onDeleted && (
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={() => void remove(openSale)} disabled={Boolean(deletingId)} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-red-700 ring-1 ring-red-200 hover:bg-red-50 disabled:opacity-60"><Trash2 className="h-4 w-4" />{deletingId ? 'Deleting…' : 'Delete'}</button>
+          <button type="button" onClick={() => edit(openSale)} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-green-700 px-4 text-sm font-semibold text-white hover:bg-green-800"><Pencil className="h-4 w-4" />Edit</button>
+        </div>
+      )} />}
     </div>
   );
 }

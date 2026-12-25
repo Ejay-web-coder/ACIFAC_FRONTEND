@@ -1160,7 +1160,7 @@ export const createRentalRequest = (payload: { machineryId: string; startDate: s
 // ----- Kadiwa ------------------------------------------------------------------------------------
 
 /** A store item sold from the inventory, with the cost price it had when sold (null for sales before costs were recorded). */
-export interface KadiwaSaleItem { inventoryId: string; name: string; quantity: number; unit: string; unitPrice: number; lineTotal: number; unitCost: number | null; lineCost: number | null }
+export interface KadiwaSaleItem { inventoryId: string; name: string; category: KadiwaInventoryItem['category']; quantity: number; unit: string; unitPrice: number; lineTotal: number; unitCost: number | null; lineCost: number | null }
 
 /**
  * One line of the Kadiwa ng Pangulo daily sales form, or of the 15-day/monthly
@@ -1174,6 +1174,9 @@ export interface KadiwaGood { name: string; unit: string | null; category: Kadiw
 
 /** One expense of a sale: what it was for and the amount. */
 export interface KadiwaSaleExpense { description: string; amount: number }
+
+/** A good typed on the daily form (not from the inventory). */
+export interface KadiwaSaleGood { name: string; unit: string | null; category: KadiwaInventoryItem['category']; price: number | null; quantity: number | null; amount: number }
 
 export interface KadiwaSale {
   id: string;
@@ -1207,7 +1210,7 @@ export interface KadiwaSale {
   /** The expenses, one line each; empty for sales saved before expenses were listed (their total only). */
   expenses: KadiwaSaleExpense[];
   /** The goods typed on the daily form (without the store items). */
-  goods: Array<{ name: string }>;
+  goods: KadiwaSaleGood[];
   /** The goods sold, as the daily form lists them. */
   lines: KadiwaSalesLine[];
   /** The members who bought that day and their Kadiwa points (1 per PHP 100; not the patronage refund). */
@@ -1238,6 +1241,10 @@ export const fetchKadiwaMemberPointsDetail = (memberId: number, params: { from?:
     purchases: data.purchases.map((row): KadiwaMemberPointsPurchase => ({ ...(row as unknown as KadiwaMemberPointsPurchase), amount: toNumber(row.amount), points: toNumber(row.points) })),
     totals: pointsTotals(data.totals) as { purchases: number; amount: number; points: number },
   }));
+
+/** Takes a member's purchases, with their points, off the sales of the period (or off one sale). The sales stay. */
+export const deleteKadiwaMemberPoints = (memberId: number, params: { from?: string; to?: string; branch?: KadiwaBranchFilter; sale?: string }) =>
+  apiDelete<{ purchases: number; amount: string; points: string }>(`/api/kadiwa/member-points/${memberId}${query(params)}`);
 
 export interface KadiwaSalesReport {
   lines: KadiwaSalesLine[];
@@ -1354,7 +1361,7 @@ const mapSale = (sale: Record<string, unknown>): KadiwaSale => ({
   netSales: toNumber(sale.netSales),
   items: ((sale.items as Record<string, unknown>[]) || []).map((item) => ({ ...(item as unknown as KadiwaSaleItem), quantity: toNumber(item.quantity), unitPrice: toNumber(item.unitPrice), lineTotal: toNumber(item.lineTotal), unitCost: toNumberOrNull(item.unitCost), lineCost: toNumberOrNull(item.lineCost) })),
   lines: ((sale.lines as Record<string, unknown>[]) || []).map(mapSalesLine),
-  goods: (sale.goods as Array<{ name: string }>) || [],
+  goods: ((sale.goods as Record<string, unknown>[]) || []).map((good) => ({ ...(good as unknown as KadiwaSaleGood), price: toNumberOrNull(good.price), quantity: toNumberOrNull(good.quantity), amount: toNumber(good.amount) })),
   expenses: ((sale.expenses as Record<string, unknown>[]) || []).map((line) => ({ description: String(line.description ?? ''), amount: toNumber(line.amount) })),
   memberPurchases: ((sale.memberPurchases as Record<string, unknown>[]) || []).map((line) => ({
     memberId: Number(line.memberId), memberNumber: String(line.memberNumber ?? ''), name: String(line.name ?? ''), amount: toNumber(line.amount), points: toNumber(line.points),
@@ -1400,6 +1407,15 @@ export async function createKadiwaSale(payload: { branchId?: number; sellerName?
   const data = await apiPost<{ sale: Record<string, unknown> }>('/api/kadiwa/sales', payload);
   return { sale: mapSale(data.sale) };
 }
+
+/** Corrects a saved sale: the whole sale as it should be. The stock, net income and points follow. */
+export async function updateKadiwaSale(id: string, payload: { saleDate: string; goods: KadiwaSaleGoodInput[]; items: Array<{ inventoryId: string; quantity: string; price?: string }>; expenses: Array<{ description: string; amount: string }>; memberPurchases: Array<{ memberId: number; amount: string }> }) {
+  const data = await apiPatch<{ sale: Record<string, unknown> }>(`/api/kadiwa/sales/${encodeURIComponent(id)}`, payload);
+  return { sale: mapSale(data.sale) };
+}
+/** Deletes a wrong sale: its store items go back to the stock, its points are taken back, and a scan saved as it returns to review. */
+export const deleteKadiwaSale = (id: string) =>
+  apiDelete<{ id: string; stockReturned: number; scansToReview: number }>(`/api/kadiwa/sales/${encodeURIComponent(id)}`);
 
 // A vendor's sale: confirm counts it; reject sends it back with the reason (required).
 export async function reviewKadiwaSaleRequest(id: string, decision: 'confirm' | 'reject', notes = '') {
