@@ -25,7 +25,7 @@ const CAPITAL_PARTS: Record<string, { text: string; href?: string; module?: stri
   shareCapital: { text: 'Share capital the members contributed.', href: '/admin/savings', module: 'Savings & Share Capital', icon: Landmark },
   savings: { text: 'Members\' savings: deposits less withdrawals.', href: '/admin/savings', module: 'Savings & Share Capital', icon: PiggyBank },
   loans: { text: 'Loan payments collected less the loans released: below zero while money lent out is still to be collected.', href: '/admin/loans', module: 'Loans & Payments', icon: PhilippinePeso },
-  machinery: { text: 'Rental and service fees collected, harvest bags sold and other machinery income, less machinery expenses.', href: '/admin/machinery', module: 'Machinery Operations', icon: Tractor },
+  machinery: { text: 'Total sales of harvest bags (Bag Sales). Expenses are not taken off.', href: '/admin/machinery', module: 'Machinery Operations', icon: Tractor },
   kadiwa: { text: 'Net sales: sales less the expenses entered with each sale.', href: '/admin/kadiwa', module: 'Kadiwa Store', icon: Store },
   trucking: { text: "The trucking record's net income: the maintenance and coop shares of every trip (saved records only).", href: '/trucking', module: 'Trucking', icon: Truck },
   kadiwaCapital: { text: 'The capital (puhunan) given to the Kadiwa store branches: out of the cooperative until the store returns it (Store Capital > Return capital).', href: '/admin/kadiwa', module: 'Kadiwa Store', icon: Store },
