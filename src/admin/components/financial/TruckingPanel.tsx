@@ -4,11 +4,8 @@
 // added), and every sheet can be downloaded as Excel or PDF. Save keeps it on the
 // server for every admin; until then it is kept in this browser.
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import {
-  Calculator, Download, FileSpreadsheet, FileUp, Files, HandCoins, Plus, Receipt, RotateCcw, Trash2, TriangleAlert, Truck, TrendingUp, UserRound, Wallet,
-} from 'lucide-react';
+import { FileUp, RotateCcw, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
-import { SectionCard, StatCard } from '../../../app/components/common/UiKit';
 import { confirmAction } from '../../../app/components/common/ConfirmDialog';
 import { fetchMachineryCatalog } from '../../../app/services/authApi';
 import { formatPeso } from '../../../utils/money';
@@ -20,9 +17,9 @@ import { downloadTruckingWorkbook, planTruckingImport, readTruckingWorkbook, typ
 import { downloadTruckingPdf } from './truckingPdf';
 import {
   DEFAULT_TRUCK_RATES, TRUCKING_STORAGE_KEY, cleanTruckingBook, filledTruckRows, isTruckRowEmpty, loadTruckingBook, newTruckRow, newTruckSheet, nextMark, saveTruckingBook,
-  truckCells, truckSheetTitle, truckTotals, truckingBookHasRows, type TruckAutoField, type TruckRateKey, type TruckRow, type TruckSheet,
+  truckCells, truckSheetTitle, truckTotals, truckingBookHasRows, type TruckAutoField, type TruckCells, type TruckRateKey, type TruckRow, type TruckSheet, type TruckTotals,
 } from './truckingRecord';
-import { SaveButton, SyncNotice } from './SharedBookBar';
+import { SaveButton, SyncAlerts, SyncLine } from './SharedBookBar';
 import { useSharedBook } from './useSharedBook';
 
 const TRUCKS_LIST_ID = 'trucking-record-trucks';
@@ -272,43 +269,50 @@ export function TruckingRecord() {
   };
 
   const sharePercent = 100 - (Number(sheet.rates.driverPercent) || 0);
+  const outlineButton = 'inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-60';
+  const groupButton = 'inline-flex items-center justify-center px-4 text-sm font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-60';
 
   return (
-    <div className="space-y-4 sm:space-y-5">
+    <div className="space-y-6">
       <datalist id={TRUCKS_LIST_ID}>{truckNames.map((name) => <option key={name} value={name} />)}</datalist>
       <input ref={fileInput} type="file" accept=".xlsx,.xls,.xlsm,.csv" className="hidden" onChange={(event) => void onFile(event)} />
 
-      <SectionCard
-        title="Trucking record"
-        description="One sheet per truck, as on the Excel trucking record. Import that file or type the trips in, then Save it for every admin."
-        bodyClassName="p-0"
-        actions={(
-          <>
-            <SaveButton sync={sync} />
-            <button type="button" onClick={() => fileInput.current?.click()} disabled={busy !== null} className={secondaryButton}>
-              <FileUp className="h-4 w-4" />{busy === 'read' ? 'Reading…' : 'Import Excel'}
-            </button>
-            <button type="button" onClick={() => void download('excel')} disabled={busy !== null} className={secondaryButton} title={book.sheets.length > 1 ? 'Every truck, one Excel sheet each' : undefined}>
-              <FileSpreadsheet className="h-4 w-4" />{busy === 'excel' ? 'Making file…' : 'Excel'}
-            </button>
+      <header className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-3xl font-bold tracking-tight text-gray-900">Trucking record</h1>
+          <SyncLine sync={sync} label="trucking record" />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => fileInput.current?.click()} disabled={busy !== null} className={outlineButton}>
+            {busy === 'read' ? 'Reading…' : 'Import Excel'}
+          </button>
+          <button type="button" onClick={() => void download('excel')} disabled={busy !== null} className={outlineButton} title={book.sheets.length > 1 ? 'Every truck, one Excel sheet each' : undefined}>
+            {busy === 'excel' ? 'Making file…' : 'Export Excel'}
+          </button>
+          <div className="inline-flex h-11 items-stretch divide-x divide-gray-300 overflow-hidden rounded-xl border border-gray-300 bg-white">
             <label className="sr-only" htmlFor="trucking-record-paper">Paper size</label>
-            <select id="trucking-record-paper" value={paper} onChange={(event) => setPaper(event.target.value as PaperSize)} className="h-10 rounded-xl border border-gray-300 bg-white px-3 text-sm" title="Paper size (landscape)">
+            <select id="trucking-record-paper" value={paper} onChange={(event) => setPaper(event.target.value as PaperSize)} className="w-[5.5rem] shrink-0 border-0 bg-white pl-4 pr-8 text-sm font-semibold text-gray-800 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-green-600/40" title="Paper size (landscape)">
               {PAPER_SIZES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
             </select>
+            <button type="button" onClick={() => void download('pdf')} disabled={busy !== null} className={groupButton}>
+              {busy === 'pdf' ? 'Making PDF…' : 'Download PDF'}
+            </button>
             {book.sheets.length > 1 && (
-              <button type="button" onClick={() => void download('pdfAll')} disabled={busy !== null} className={secondaryButton}>
-                <Files className="h-4 w-4" />{busy === 'pdfAll' ? 'Making PDF…' : `All trucks (${book.sheets.length})`}
+              <button type="button" onClick={() => void download('pdfAll')} disabled={busy !== null} className={groupButton} title="One PDF with every truck">
+                {busy === 'pdfAll' ? 'Making PDF…' : `All trucks (${book.sheets.length})`}
               </button>
             )}
-            <button type="button" onClick={() => void download('pdf')} disabled={busy !== null} className={secondaryButton}>
-              <Download className="h-4 w-4" />{busy === 'pdf' ? 'Making PDF…' : 'Download PDF'}
-            </button>
-          </>
-        )}
-      >
-        <SyncNotice sync={sync} label="trucking record" download="Excel file" />
+          </div>
+          <SaveButton sync={sync} soft />
+        </div>
+      </header>
 
-        <div className="flex items-end gap-1 overflow-x-auto border-b border-gray-100 px-3 pt-3 sm:px-4" role="tablist" aria-label="Trucks">
+      <div className="overflow-hidden rounded-xl border border-gray-200 empty:hidden [&>*:last-child]:border-b-0">
+        <SyncAlerts sync={sync} label="trucking record" download="Excel file" />
+      </div>
+
+      <div className="space-y-5 border-b border-gray-200 pb-6">
+        <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Trucks">
           {book.sheets.map((item) => {
             const active = item.id === sheet.id;
             const rows = filledTruckRows(item).length;
@@ -319,19 +323,19 @@ export function TruckingRecord() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setBook((current) => ({ ...current, activeSheetId: item.id }))}
-                className={`-mb-px inline-flex min-h-10 shrink-0 items-center gap-2 rounded-t-xl border px-4 text-sm font-semibold ${active ? 'border-gray-200 border-b-white bg-white text-green-800' : 'border-transparent text-gray-500 hover:bg-gray-50 hover:text-gray-800'}`}
+                className={`inline-flex h-11 max-w-[16rem] items-center gap-2.5 rounded-xl border px-5 text-sm font-semibold ${active ? 'border-green-300 bg-green-100 text-green-900' : 'border-gray-300 bg-white text-gray-800 hover:bg-gray-50'}`}
               >
-                <span className="max-w-[10rem] truncate">{item.truck.trim() || 'New truck'}</span>
-                <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'}`}>{rows}</span>
+                <span className="truncate">{item.truck.trim() || 'New truck'}</span>
+                <span className={`shrink-0 text-xs font-medium tabular-nums ${active ? 'text-green-800' : 'text-gray-500'}`}>{rows} {rows === 1 ? 'row' : 'rows'}</span>
               </button>
             );
           })}
-          <button type="button" onClick={addTruck} className="mb-1 ml-1 inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-green-700 hover:bg-green-50">
-            <Plus className="h-4 w-4" />Add truck
+          <button type="button" onClick={addTruck} className="inline-flex h-11 items-center rounded-xl border border-dashed border-green-600/60 px-5 text-sm font-semibold text-green-800 hover:bg-green-50">
+            Add truck
           </button>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 px-4 py-4 sm:grid-cols-2 sm:px-5 lg:grid-cols-[minmax(0,14rem)_minmax(0,20rem)_1fr] lg:items-end">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,15rem)_minmax(0,15rem)_1fr] lg:items-end">
           <label className={labelClass}>Truck
             <input
               ref={truckInput}
@@ -340,30 +344,30 @@ export function TruckingRecord() {
               onChange={(event) => changeSheet((item) => ({ ...item, truck: event.target.value }))}
               maxLength={60}
               placeholder="e.g. ISUZU FORWARD"
-              className={inputClass}
+              className={`${inputClass} h-11`}
             />
           </label>
-          <label className={labelClass}>Period <span className="font-normal text-gray-400">(optional)</span>
+          <label className={labelClass}>Period <span className="font-normal text-gray-500">(optional)</span>
             <input
               value={sheet.period}
               onChange={(event) => changeSheet((item) => ({ ...item, period: event.target.value }))}
               maxLength={80}
               placeholder="e.g. 2026"
-              className={inputClass}
+              className={`${inputClass} h-11`}
             />
           </label>
-          <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-1 lg:justify-end">
-            <button type="button" onClick={() => setShowRates((open) => !open)} aria-expanded={showRates} className={`${secondaryButton} ${showRates ? 'border-green-600 text-green-800' : ''}`}>
-              <Calculator className="h-4 w-4" />Shares
+          <div className="flex flex-wrap items-center gap-2 sm:col-span-2 lg:col-span-1 lg:justify-end">
+            <button type="button" onClick={() => setShowRates((open) => !open)} aria-expanded={showRates} className={`${outlineButton} ${showRates ? 'border-green-600 text-green-800' : ''}`}>
+              Shares
             </button>
-            <button type="button" onClick={() => void deleteTruck()} className={`${secondaryButton} hover:border-red-200 hover:bg-red-50 hover:text-red-700`}>
-              <Trash2 className="h-4 w-4" />Delete truck
+            <button type="button" onClick={() => void deleteTruck()} className="inline-flex h-11 items-center rounded-xl px-4 text-sm font-semibold text-red-800 hover:bg-red-50">
+              Delete truck
             </button>
           </div>
         </div>
 
         {showRates && (
-          <div className="border-t border-gray-100 bg-gray-50/70 px-4 py-4 sm:px-5">
+          <div className="rounded-2xl border border-gray-200 bg-white px-5 py-4">
             <p className="text-sm text-gray-600">
               What is shared is the trip&apos;s pamasahe less its expenses and food (a backload counts with the trip above it).
               Maintenance is taken first; the rest goes to the driver and the cooperative. Net income is maintenance plus the cooperative&apos;s share.
@@ -378,7 +382,7 @@ export function TruckingRecord() {
                 <span className="mt-1 block text-xs font-normal text-gray-500">% of what is left</span>
               </label>
               <div className={labelClass}>Cooperative
-                <p className="mt-1 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm tabular-nums text-gray-700">{formatCell(sharePercent)}%</p>
+                <p className="mt-1 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm tabular-nums text-gray-700">{formatCell(sharePercent)}%</p>
                 <span className="mt-1 block text-xs font-normal text-gray-500">the rest, after the driver</span>
               </div>
             </div>
@@ -387,39 +391,94 @@ export function TruckingRecord() {
             </button>
           </div>
         )}
-      </SectionCard>
-
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-6">
-        <StatCard label="Trips" value={String(totals.trips)} icon={Truck} detail={`${formatCell(totals.columns.netKg) || '0'} kg carried`} />
-        <StatCard label="Pamasahe" value={formatPeso(totals.columns.pamasahe)} icon={TrendingUp} />
-        <StatCard label="Expenses and food" value={formatPeso(totals.columns.expenses + totals.columns.food)} icon={Receipt} tone="soft" />
-        <StatCard label="Driver" value={formatPeso(totals.columns.driver)} icon={UserRound} tone="soft" />
-        <StatCard label="Net income" value={formatPeso(totals.columns.netIncome)} icon={Wallet} tone="dark" detail={`Maintenance ${formatPeso(totals.columns.maintenance)}`} />
-        <StatCard label="Utang" value={formatPeso(totals.columns.utang)} icon={HandCoins} tone={totals.columns.utang ? 'warning' : 'soft'} />
       </div>
 
-      <SectionCard
-        title={`${title} trips`}
-        description="Green cells are computed; type in one to change it for that row. Write BACKLOAD for a return load: it counts with the trip above it."
-        bodyClassName="p-0"
-      >
-        <TruckingGrid
-          sheet={sheet}
-          cells={cells}
-          totals={totals}
-          particulars={particulars}
-          cargoes={cargoes}
-          onCell={onCell}
-          onAutoBlur={onAutoBlur}
-          onMark={onMark}
-          onBackload={onBackload}
-          onRemove={onRemove}
-          onAddRow={onAddRow}
-        />
-      </SectionCard>
+      <TruckSummary sheet={sheet} cells={cells} totals={totals} />
+
+      <TruckingGrid
+        title={title}
+        sheet={sheet}
+        cells={cells}
+        totals={totals}
+        particulars={particulars}
+        cargoes={cargoes}
+        onCell={onCell}
+        onAutoBlur={onAutoBlur}
+        onMark={onMark}
+        onBackload={onBackload}
+        onRemove={onRemove}
+        onAddRow={onAddRow}
+      />
 
       {plan && <ImportPreview plan={plan} onCancel={() => setPlan(null)} onConfirm={confirmImport} />}
     </div>
+  );
+}
+
+/** Net income, where the pamasahe went (as bars), and what is still owed. */
+function TruckSummary({ sheet, cells, totals }: { sheet: TruckSheet; cells: Map<string, TruckCells>; totals: TruckTotals }) {
+  const { columns } = totals;
+  const pamasahe = columns.pamasahe;
+  const bars: Array<{ label: string; value: number; strong?: boolean }> = [
+    { label: 'Pamasahe', value: pamasahe, strong: true },
+    { label: 'Expenses and food', value: columns.expenses + columns.food },
+    { label: 'Maintenance', value: columns.maintenance },
+    { label: 'Driver', value: columns.driver },
+    { label: 'Coop', value: columns.coop },
+  ];
+  const owing = sheet.rows.flatMap((row, index) => {
+    const amount = cells.get(row.id)?.utang ?? 0;
+    return amount > 0 ? [{ id: row.id, name: row.particulars.trim() || 'No client', row: index + 1, amount }] : [];
+  });
+  const shown = owing.slice(0, 3);
+  const owed = columns.utang !== 0;
+
+  return (
+    <section className="grid overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm lg:grid-cols-[minmax(0,26fr)_minmax(0,50fr)_minmax(0,20fr)]" aria-label="Summary">
+      <div className="flex flex-col justify-between gap-8 bg-green-800 px-7 py-7 text-white">
+        <div>
+          <p className="text-base font-medium text-green-50">Net income</p>
+          <p className="mt-1 text-4xl font-bold tabular-nums tracking-tight sm:text-5xl">{formatPeso(columns.netIncome)}</p>
+        </div>
+        <p className="text-sm leading-relaxed text-green-50">
+          Maintenance plus coop, from <strong className="font-semibold text-white">{totals.trips} {totals.trips === 1 ? 'trip' : 'trips'}</strong> carrying {formatCell(columns.netKg) || '0'} kg
+        </p>
+      </div>
+
+      <div className="px-7 py-6">
+        <dl className="grid grid-cols-[minmax(7rem,auto)_minmax(4rem,1fr)_auto] items-center gap-x-4 gap-y-3 sm:grid-cols-[minmax(9rem,auto)_minmax(6rem,1fr)_3rem_auto]">
+          {bars.map(({ label, value, strong }) => {
+            const share = pamasahe > 0 ? (value / pamasahe) * 100 : null;
+            return (
+              <div key={label} className="contents">
+                <dt className="text-sm text-gray-800">{label}</dt>
+                <dd className="h-3.5 overflow-hidden rounded-full bg-gray-100" aria-hidden="true">
+                  <div className={`h-full rounded-full ${strong ? 'bg-green-800' : 'bg-green-700/45'}`} style={{ width: `${share === null ? 0 : Math.min(100, Math.max(0, share))}%` }} />
+                </dd>
+                <dd className="hidden text-right text-sm tabular-nums text-gray-500 sm:block">{share === null ? '-' : `${Math.round(share)}%`}</dd>
+                <dd className="text-right text-base font-semibold tabular-nums text-gray-900">{formatPeso(value)}</dd>
+              </div>
+            );
+          })}
+        </dl>
+        <p className="mt-4 text-sm text-gray-500">Bars show each amount as a share of pamasahe.</p>
+      </div>
+
+      <div className={`border-t px-7 py-6 lg:border-l lg:border-t-0 ${owed ? 'border-amber-100 bg-amber-50/70' : 'border-gray-100 bg-gray-50'}`}>
+        <p className={`text-base font-medium ${owed ? 'text-amber-800' : 'text-gray-600'}`}>Utang</p>
+        <p className={`mt-1 text-3xl font-bold tabular-nums tracking-tight ${owed ? 'text-amber-700' : 'text-gray-500'}`}>{formatPeso(columns.utang)}</p>
+        {owing.length === 0 ? (
+          <p className="mt-3 text-sm text-gray-500">Nothing owed on this truck.</p>
+        ) : (
+          <ul className="mt-3 space-y-1 text-sm text-amber-800">
+            {shown.map((item) => (
+              <li key={item.id}>{item.name}, row {item.row}{owing.length > 1 ? `: ${formatPeso(item.amount)}` : ''}</li>
+            ))}
+            {owing.length > shown.length && <li>and {owing.length - shown.length} more</li>}
+          </ul>
+        )}
+      </div>
+    </section>
   );
 }
 
