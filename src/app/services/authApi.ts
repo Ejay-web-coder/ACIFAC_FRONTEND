@@ -914,6 +914,8 @@ export interface AdminDashboardData {
     statutoryFunds: Array<{ key: string; label: string; percent: number; amount: number }>;
     /** Where the cooperative's money is: share capital, savings, loans to collect, machinery and Kadiwa Store cash, and their total. */
     capital?: { total: number; parts: Array<{ key: string; label: string; amount: number }> };
+    /** The tractor/rotavator services' fees, all time (absent from an older backend): not paid yet, collected so far, and how many services still owe. */
+    machineryCollectible?: { balance: number; collected: number; unpaidServices: number };
     /** PCIC income: the amount the office typed in (Capital > PCIC Income), and who last set it and when. */
     pcicIncome?: { amount: number; updatedAt: string | null; updatedBy: string | null };
     /** What is shared out to the members: Dividends 35% and Patronage Refund 35% of the net income. */

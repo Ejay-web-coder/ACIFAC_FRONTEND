@@ -1,4 +1,4 @@
-import { Users, Coins, PhilippinePeso, TrendingUp, BookOpenCheck, Tractor, AlertCircle, AlertTriangle, CheckCircle2, RefreshCw, Activity, UserPlus, ScanLine, BarChart3, ChevronRight, ClipboardList, PackageMinus, CalendarClock, CalendarCheck, Smartphone } from 'lucide-react';
+import { Users, Coins, HandCoins, PhilippinePeso, TrendingUp, BookOpenCheck, Tractor, AlertCircle, AlertTriangle, CheckCircle2, RefreshCw, Activity, UserPlus, ScanLine, BarChart3, ChevronRight, ClipboardList, PackageMinus, CalendarClock, CalendarCheck, Smartphone } from 'lucide-react';
 import { EmptyState, ListSkeleton, SectionCard, Skeleton, StatCard } from '../../app/components/common/UiKit';
 import { Link } from 'react-router-dom';
 import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from 'react';
@@ -80,6 +80,7 @@ export function AdminDashboard() {
   // This year's Cash Ledger: beginning balance plus receipts minus disbursements, as in the ledger itself.
   // The patronage and dividend pools come from the net only (without the beginning balance).
   const overall = stats?.overallIncome;
+  const collectible = stats?.machineryCollectible;
   const endingBalance = overall ? (Math.round((overall.beginning ?? 0) * 100) + Math.round(overall.net * 100)) / 100 : stats ? 0 : null;
 
   return (
@@ -91,22 +92,21 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {/* Key figures: 2 columns up to small desktops (Overall Income across both), 5 on wide screens */}
-      <div className="grid grid-cols-2 gap-3 lg:gap-5 xl:grid-cols-5">
+      {/* Key figures: 2 columns up to small desktops, 3 on wide screens */}
+      <div className="grid grid-cols-2 gap-3 lg:gap-5 xl:grid-cols-3">
         <StatCard label="Total Members" value={stats ? stats.totalMembers.toLocaleString('en-PH') : ''} icon={Users} href="/admin/members" detail={<MembersByGender stats={stats} />} tone="dark" loading={loading} />
         <StatCard label="Share Capital" value={formatCurrency(shareCapital)} icon={Coins} detail={<ShareCapitalByYear byYear={byYear} />} tone="green" loading={loading} />
         <StatCard label="Capital" value={formatCurrency(stats?.capital?.total ?? stats?.outstandingLoans)} icon={PhilippinePeso} onClick={() => setView('capital')} detail={<BreakdownHint>Share capital, savings, loans, machinery, Kadiwa Store, trucking and others</BreakdownHint>} tone="green" loading={loading} />
         <StatCard label="Net Income of Operation" value={formatCurrency(stats?.netIncome)} icon={TrendingUp} onClick={() => setView('income')} detail={<BreakdownHint>{year}: Kadiwa Store, machinery, trucking, loan interest and others</BreakdownHint>} tone="soft" loading={loading} />
-        <div className="col-span-2 xl:col-span-1">
-          <StatCard label="Ending Balance" value={formatCurrency(endingBalance)} icon={BookOpenCheck} onClick={() => setView('overall')}
-            detail={<BreakdownHint>
-              {overall?.exists && overall.beginning !== undefined && (
-                <span className="mb-1 flex items-baseline justify-between gap-2 text-[11px] text-gray-500">Beginning balance {overall.year}<span className="font-semibold tabular-nums text-gray-600">{formatCurrency(overall.beginning)}</span></span>
-              )}
-              {overall && !overall.exists ? `No Cash Ledger year ${overall.year} yet` : `Cash Ledger ${overall?.year ?? ''}: beginning balance plus receipts minus disbursements`}
-            </BreakdownHint>}
-            tone="soft" loading={loading} />
-        </div>
+        <StatCard label="Collectible" value={formatCurrency(collectible?.balance)} icon={HandCoins} href="/admin/machinery?tab=services" detail={<MachineryCollectible due={collectible} />} tone="warning" loading={loading} />
+        <StatCard label="Ending Balance" value={formatCurrency(endingBalance)} icon={BookOpenCheck} onClick={() => setView('overall')}
+          detail={<BreakdownHint>
+            {overall?.exists && overall.beginning !== undefined && (
+              <span className="mb-1 flex items-baseline justify-between gap-2 text-[11px] text-gray-500">Beginning balance {overall.year}<span className="font-semibold tabular-nums text-gray-600">{formatCurrency(overall.beginning)}</span></span>
+            )}
+            {overall && !overall.exists ? `No Cash Ledger year ${overall.year} yet` : `Cash Ledger ${overall?.year ?? ''}: beginning balance plus receipts minus disbursements`}
+          </BreakdownHint>}
+          tone="soft" loading={loading} />
       </div>
 
       {/* Wide screens: attention across the top, then the share capital chart with
@@ -200,6 +200,21 @@ function ShareCapitalByYear({ byYear }: { byYear?: Stats['shareCapitalByYear'] }
       <span className="mt-2 block space-y-1 rounded-lg bg-green-50/60 px-2 py-1.5 ring-1 ring-green-100">
         <span className={row}><span>Up to {byYear.year - 1}</span><span className="font-semibold tabular-nums text-gray-700">{formatCurrency(byYear.carried)}</span></span>
         <span className={row}><span>+ Added in {byYear.year}</span><span className="font-semibold tabular-nums text-green-700">{formatCurrency(byYear.added)}</span></span>
+      </span>
+    </span>
+  );
+}
+
+/** Under Collectible: whose fees these are, how many services still owe, and what was collected so far. */
+function MachineryCollectible({ due }: { due?: Stats['machineryCollectible'] }) {
+  if (!due) return <>Tractor/Rotavator fees not paid yet</>;
+  const row = 'flex items-baseline justify-between gap-2';
+  return (
+    <span className="block">
+      Tractor/Rotavator fees not paid yet
+      <span className="mt-2 block space-y-1 rounded-lg bg-amber-50/60 px-2 py-1.5 ring-1 ring-amber-100">
+        <span className={row}><span>Unpaid services</span><span className="font-semibold tabular-nums text-amber-800">{due.unpaidServices.toLocaleString('en-PH')}</span></span>
+        <span className={row}><span>Collected so far</span><span className="font-semibold tabular-nums text-green-700">{formatCurrency(due.collected)}</span></span>
       </span>
     </span>
   );
