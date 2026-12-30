@@ -1,16 +1,15 @@
-// One-time import of the Excel cash book ("LEDGER 2026 - Ms.A.xlsx").
+// Import of an Excel cash book ("LEDGER 2026 - Ms.A.xlsx", or the Ledger tab's own
+// Excel export) into the Cash Ledger.
 //
-// Sheet "LEDGER 2026 " (trailing space; its copy "LEDGER 2026 (5)" is ignored):
-// row 2 headers, G3 the beginning balance, entries from row 4. A = date (often an
-// Excel date serial), B = particulars, C = OR#, E = CV#, the income columns from I
-// (receipts) and the expense columns after the blank column (disbursements). The
-// sheet's own Debit, Credit and Balance (D, F, G) and its totals in row 1 are not
-// imported: the system adds everything up from the category amounts. They are
-// only compared, to show where the sheet's own figures went wrong.
+// The ledger sheet is found by its headers, not by its name: the first 20 rows are
+// searched for Date and Particulars together with Debit/Credit/Balance or category
+// names. A column is income or expense because its header is the name of an income or
+// expense category; only an unknown header is placed by where it stands. Whatever is
+// not recognized can be set by hand (LayoutOptions). The sheet's Debit, Credit,
+// Balance and totals are only compared, never used for the imported entries.
 //
-// Sheet "Cash receipts 2026" (headers in row 2, receipts from row 5, income columns
-// from E) is compared OR# by OR# with the ledger sheet; the person ticks which
-// version to keep.
+// A sheet named "Cash receipts ..." is compared OR# by OR# with the ledger sheet; the
+// person ticks which version to keep.
 //
 // Everything here works on plain grids of cell values, so it runs without a browser.
 import type { CategoryType, ImportEntryInput, LedgerCategory } from './api';
@@ -19,10 +18,45 @@ import { centsToText, parseCents } from './money';
 export type Cell = string | number | boolean | null;
 /** grid[0] is the sheet's row 1, grid[r][0] its column A. */
 export type Grid = Cell[][];
-export interface WorkbookData { fileName: string; sheetNames: string[]; sheets: Record<string, Grid>; date1904: boolean }
+export interface MergeRange { s: { r: number; c: number }; e: { r: number; c: number } }
+export interface WorkbookData {
+  fileName: string;
+  sheetNames: string[];
+  sheets: Record<string, Grid>;
+  date1904: boolean;
+  /** Merged cells of each sheet: the text is only in the first cell of the range. */
+  merges?: Record<string, MergeRange[]>;
+}
 
-export interface ImportColumn { key: string; header: string; type: CategoryType; where: string[] }
+export interface ImportColumn {
+  key: string;
+  header: string;
+  type: CategoryType;
+  where: string[];
+  /** The ledger sheet's column (0 = A); null when only the Cash receipts sheet has it. */
+  col: number | null;
+  /** The header as compared with category names; null when an earlier column already has that name. */
+  nameKey: string | null;
+  /** The category chosen by hand. */
+  categoryId: number | null;
+}
 export interface SheetAmount { key: string; cents: number }
+
+export const LEDGER_FIELDS = ['date', 'particulars', 'orNo', 'debit', 'cvNo', 'credit', 'balance'] as const;
+export type LedgerField = typeof LEDGER_FIELDS[number];
+export const FIELD_LABELS: Record<LedgerField, string> = { date: 'Date', particulars: 'Particulars', orNo: 'OR#', debit: 'Debit', cvNo: 'CV#', credit: 'Credit', balance: 'Balance' };
+/** What a column holds, set by hand: one of the fields, a category (its id), or left out. */
+export type ColumnRole = LedgerField | 'skip' | number;
+export interface LayoutOptions {
+  sheet?: string;
+  /** The header row (1 = the sheet's first row); found by itself when not given. */
+  headerRow?: number;
+  /** Column index -> what it holds, over what was recognized. */
+  roles?: Map<number, ColumnRole>;
+  /** Tell income headers from expense headers by name. */
+  categories?: LedgerCategory[];
+}
+export interface SheetColumn { col: number; letter: string; header: string; samples: string[]; role: ColumnRole | null }
 
 export interface LedgerSheetRow {
   sheetRow: number;
@@ -50,13 +84,18 @@ export interface CashReceiptRow {
 export interface ImportPlan {
   fileName: string;
   ledgerSheet: string;
+  /** The row the headers are on (1 = the sheet's first row). */
+  headerRow: number;
   receiptsSheet: string | null;
-  /** The year in the sheet's name, e.g. 2026. */
+  /** The year in the sheet's name, else the year most of its dates are in. */
   sheetYear: number | null;
   /** The year being imported into: every date is put inside it. */
   year: number;
-  /** G3 of the ledger sheet, in centavos. */
+  /** The beginning balance above the first entry, in centavos, and its cell, e.g. G3. */
   beginningCents: number | null;
+  beginningCell: string | null;
+  /** Columns with amounts but no header: not imported unless set by hand. */
+  unnamed: string[];
   columns: ImportColumn[];
   rows: LedgerSheetRow[];
   receipts: CashReceiptRow[];
@@ -71,7 +110,7 @@ export interface ImportPlan {
   /** Rows where the sheet's running balance (G) jumps away from the sum of the amounts. */
   balanceBreaks: Array<{ sheetRow: number; jump: number; sheetBalance: number; systemBalance: number }>;
   /** The last balance on the sheet (G), and the row it is on. */
-  sheetEnding: { cents: number; sheetRow: number } | null;
+  sheetEnding: { cents: number; sheetRow: number; cell: string } | null;
   /** Rows left out: what they hold and why. */
   skipped: Array<{ sheetRow: number; text: string; reason: string }>;
   /** Problems that stop the import until the Excel file is fixed. */
@@ -123,7 +162,6 @@ export const columnLetter = (index: number) => {
   for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) result = String.fromCharCode(65 + ((n - 1) % 26)) + result;
   return result;
 };
-const LETTER = (letters: string) => letters.split('').reduce((value, char) => value * 26 + char.charCodeAt(0) - 64, 0) - 1;
 
 const pad = (value: number) => String(value).padStart(2, '0');
 const validYmd = (year: number, month: number, day: number) => {
@@ -184,13 +222,6 @@ function moveIntoYear(date: string, year: number) {
   return `${year}-${pad(month)}-${pad(day)}`;
 }
 
-/** The headers of one block of columns: contiguous non-empty headers starting at `from`. */
-function headerBlock(headers: Cell[], from: number): Array<{ col: number; header: string }> {
-  const block: Array<{ col: number; header: string }> = [];
-  for (let col = from; col < headers.length && text(headers[col]); col += 1) block.push({ col, header: text(headers[col]) });
-  return block;
-}
-
 const sumCents = (amounts: SheetAmount[]) => amounts.reduce((sum, amount) => sum + amount.cents, 0);
 
 // ---------- the plan ----------
@@ -199,83 +230,295 @@ export const findLedgerSheet = (names: string[]) =>
   names.find((name) => /^ledger\s*\d{4} $/i.test(name)) ?? names.find((name) => /^ledger\s*\d{4}$/i.test(name.trim()));
 export const findReceiptsSheet = (names: string[]) => names.find((name) => /^cash\s*receipts/i.test(name.trim()));
 
-/** Reads the workbook into what would be imported into `year`, with everything the person should look at first. */
-export function planImport(book: WorkbookData, year: number): ImportPlan {
-  const ledgerSheet = findLedgerSheet(book.sheetNames);
-  if (!ledgerSheet) throw new Error('This file has no sheet named like "LEDGER 2026". Choose the cash book file.');
-  const grid = book.sheets[ledgerSheet] ?? [];
-  const errors: string[] = [];
-  const columns = new Map<string, ImportColumn>();
-  const addColumn = (key: string, header: string, type: CategoryType, where: string) => {
-    const known = columns.get(key);
-    if (known) {
-      if (known.type !== type) errors.push(`"${header}" is an income column on one sheet and an expense column on the other.`);
-      known.where.push(where);
-    } else columns.set(key, { key, header, type, where: [where] });
+export const HEADER_SEARCH_ROWS = 20;
+const FIELD_HEADERS: Record<LedgerField, string[]> = {
+  date: ['date', 'dates', 'transactiondate', 'entrydate'],
+  particulars: ['particulars', 'particular', 'description', 'details', 'payee', 'name'],
+  orNo: ['or', 'orno', 'ornumber', 'ornos', 'receiptno', 'officialreceipt', 'officialreceiptno'],
+  debit: ['debit', 'debits', 'dr'],
+  cvNo: ['cv', 'cvno', 'cvnumber', 'cvnos', 'voucherno', 'checkvoucherno', 'checkno', 'chequeno'],
+  credit: ['credit', 'credits', 'cr'],
+  balance: ['balance', 'runningbalance', 'cashbalance'],
+};
+const FIELD_OF = new Map<string, LedgerField>(LEDGER_FIELDS.flatMap((field) => FIELD_HEADERS[field].map((name) => [name, field] as const)));
+// Labels over a group of columns, and total columns: never a category by themselves.
+const INCOME_LABELS = new Set(['income', 'incomes', 'receipt', 'receipts', 'cashreceipts', 'collections']);
+const EXPENSE_LABELS = new Set(['expense', 'expenses', 'disbursement', 'disbursements', 'cashdisbursements']);
+const OTHER_LABELS = new Set(['amount', 'amounts', 'total', 'totals', 'grandtotal', 'totalincome', 'totalreceipts', 'totalexpense', 'totalexpenses', 'totaldisbursements', 'remarks', 'remark', 'notes']);
+/** Not a category unless a category really has that name: a label, a total, or no letters at all (a stray total). */
+const isLabel = (key: string) => !/[a-z]/.test(key) || INCOME_LABELS.has(key) || EXPENSE_LABELS.has(key) || OTHER_LABELS.has(key);
+
+/** The headers of a row: a cell merged down into it counts, and so does a field header (Date, OR#...) in the row above a blank cell. */
+function headersAt(grid: Grid, rowIndex: number, merges: MergeRange[] = []): string[] {
+  const own = grid[rowIndex] ?? [];
+  const above = grid[rowIndex - 1] ?? [];
+  const headers = Array.from({ length: Math.max(own.length, above.length) }, (_, col) => text(own[col]));
+  for (const merge of merges) {
+    if (rowIndex <= merge.s.r || rowIndex > merge.e.r) continue;
+    if (!headers[merge.s.c]) headers[merge.s.c] = text(grid[merge.s.r]?.[merge.s.c]);
+  }
+  if (own.some((cell) => text(cell))) {
+    above.forEach((cell, col) => { if (!headers[col] && FIELD_OF.has(headerKey(text(cell)))) headers[col] = text(cell); });
+  }
+  return Array.from(headers, (header) => header ?? '');
+}
+
+/** Income or expense by a label such as INCOME or EXPENSES written over the columns (up to 3 rows above). */
+function groupLabels(grid: Grid, rowIndex: number, width: number): Array<CategoryType | null> {
+  for (let r = rowIndex - 1; r >= Math.max(0, rowIndex - 3); r -= 1) {
+    let current: CategoryType | null = null;
+    const labels = Array.from({ length: width }, (_, col) => {
+      const key = headerKey(text(grid[r]?.[col]));
+      if (INCOME_LABELS.has(key)) current = 'income';
+      else if (EXPENSE_LABELS.has(key)) current = 'expense';
+      return current;
+    });
+    if (labels.includes('income') && labels.includes('expense')) return labels;
+  }
+  return Array.from({ length: width }, () => null);
+}
+
+interface Layout {
+  headers: string[];
+  fields: Partial<Record<LedgerField, number>>;
+  columns: Array<ImportColumn & { col: number; known: boolean }>;
+}
+
+function readLayout(grid: Grid, rowIndex: number, merges: MergeRange[] | undefined, sheetName: string, roles: Map<number, ColumnRole> = new Map(), categories: LedgerCategory[] = []): Layout {
+  const headers = headersAt(grid, rowIndex, merges);
+  const width = Math.max(headers.length, ...[...roles.keys()].map((col) => col + 1));
+  const typesOf = new Map<string, Set<CategoryType>>();
+  for (const category of categories) typesOf.set(headerKey(category.name), (typesOf.get(headerKey(category.name)) ?? new Set()).add(category.type));
+
+  const fields: Layout['fields'] = {};
+  for (const [col, role] of roles) if (typeof role === 'string' && role !== 'skip') fields[role] = col;
+  const found: Array<{ col: number; header: string; key: string; type: CategoryType | null; categoryId: number | null }> = [];
+  for (let col = 0; col < width; col += 1) {
+    const role = roles.get(col);
+    const header = headers[col] ?? '';
+    const key = headerKey(header);
+    if (typeof role === 'number') {
+      const type = categories.find((category) => category.id === role)?.type;
+      if (type) { found.push({ col, header: header || `Column ${columnLetter(col)}`, key: key || `column${columnLetter(col).toLowerCase()}`, type, categoryId: role }); continue; }
+    } else if (role !== undefined) continue;
+    if (!key) continue;
+    const types = typesOf.get(key);
+    const field = FIELD_OF.get(key);
+    if (field && !types) {
+      // Of two headers for the same field ("Payee" and "Particulars"), the one listed first in FIELD_HEADERS.
+      const current = fields[field];
+      const rank = (at: number) => FIELD_HEADERS[field].indexOf(headerKey(headers[at] ?? ''));
+      if (current === undefined || (!roles.has(current) && rank(col) < rank(current))) fields[field] = col;
+      continue;
+    }
+    if (!types && isLabel(key)) continue;
+    found.push({ col, header, key, type: types?.size === 1 ? [...types][0] : null, categoryId: null });
+  }
+
+  // A header that is no category's name (or both an income and an expense one): the label over it,
+  // else the nearest column whose kind is known; with none known, the first block is income.
+  const labels = groupLabels(grid, rowIndex, width);
+  const anyKnown = found.some((item) => item.type);
+  let firstBlockEnd = found.length;
+  for (let i = 1; i < found.length; i += 1) if (found[i].col !== found[i - 1].col + 1) { firstBlockEnd = i; break; }
+  const used = new Set<string>();
+  const columns = found.map((item, index) => {
+    const nearest = () => found.slice(0, index).reverse().find((other) => other.type)?.type ?? found.slice(index + 1).find((other) => other.type)?.type ?? 'income';
+    const type = item.type ?? labels[item.col] ?? (anyKnown ? nearest() : index < firstBlockEnd ? 'income' : 'expense');
+    const repeated = used.has(`${type}:${item.key}`);
+    const key = used.has(item.key) ? `${item.key}@${columnLetter(item.col)}` : item.key;
+    used.add(item.key).add(`${type}:${item.key}`);
+    return {
+      key, header: item.header, type, where: [`${sheetName.trim()} ${columnLetter(item.col)}`], col: item.col,
+      nameKey: repeated ? null : item.key, categoryId: item.categoryId,
+      known: item.categoryId !== null || (!repeated && Boolean(typesOf.get(item.key)?.has(type))),
+    };
+  });
+  return { headers, fields, columns };
+}
+
+const layoutScore = (layout: Layout) => Object.keys(layout.fields).length * 3 + layout.columns.length + layout.columns.filter((column) => column.known).length * 2;
+
+/** Date and Particulars, with Debit/Credit/Balance or both kinds of category: a list of receipts alone is not a ledger. */
+function isLedger({ fields, columns }: Layout) {
+  if (fields.date === undefined || fields.particulars === undefined || !columns.length) return false;
+  const kinds = new Set(columns.filter((column) => column.known).map((column) => column.type));
+  return fields.debit !== undefined || fields.credit !== undefined || fields.balance !== undefined || kinds.size === 2;
+}
+
+/** The best row for the headers among the first 20; the upper one when equal. */
+function bestHeaderRow(book: WorkbookData, sheet: string, categories: LedgerCategory[], accept: (layout: Layout) => boolean): number | null {
+  const grid = book.sheets[sheet] ?? [];
+  let best: { row: number; score: number } | null = null;
+  for (let row = 0; row < Math.min(HEADER_SEARCH_ROWS, grid.length); row += 1) {
+    const layout = readLayout(grid, row, book.merges?.[sheet], sheet, undefined, categories);
+    if (accept(layout) && (!best || layoutScore(layout) > best.score)) best = { row, score: layoutScore(layout) };
+  }
+  return best?.row ?? null;
+}
+
+/** The sheets that have the ledger headers, whatever their names, with the row they are on (1 = first). */
+export function findLedgerMatches(book: WorkbookData, categories: LedgerCategory[] = []): Array<{ sheetName: string; headerRow: number }> {
+  return book.sheetNames.flatMap((sheetName) => {
+    const row = bestHeaderRow(book, sheetName, categories, isLedger);
+    return row === null ? [] : [{ sheetName, headerRow: row + 1 }];
+  });
+}
+
+/** Where to start when no sheet has the headers: the sheet and row that look most like them. */
+export function guessHeader(book: WorkbookData, categories: LedgerCategory[] = [], sheet?: string): { sheetName: string; headerRow: number } {
+  let best = { sheetName: sheet ?? book.sheetNames[0] ?? '', headerRow: 1, score: -1 };
+  for (const sheetName of sheet ? [sheet] : book.sheetNames) {
+    const row = bestHeaderRow(book, sheetName, categories, () => true);
+    if (row === null) continue;
+    const score = layoutScore(readLayout(book.sheets[sheetName], row, book.merges?.[sheetName], sheetName, undefined, categories));
+    if (score > best.score) best = { sheetName, headerRow: row + 1, score };
+  }
+  return { sheetName: best.sheetName, headerRow: best.headerRow };
+}
+
+/** Every column with a header or a value, with what it was taken for (null: not recognized), for setting the columns by hand. */
+export function describeColumns(book: WorkbookData, sheet: string, headerRow: number, roles: Map<number, ColumnRole>, categories: LedgerCategory[]): SheetColumn[] {
+  const grid = book.sheets[sheet] ?? [];
+  const layout = readLayout(grid, headerRow - 1, book.merges?.[sheet], sheet, roles, categories);
+  const idOf = new Map(categories.map((category) => [`${category.type}:${headerKey(category.name)}`, category.id]));
+  const recognized = new Map<number, ColumnRole | null>();
+  for (const field of LEDGER_FIELDS) if (layout.fields[field] !== undefined) recognized.set(layout.fields[field]!, field);
+  for (const column of layout.columns) recognized.set(column.col, column.categoryId ?? idOf.get(`${column.type}:${column.nameKey}`) ?? null);
+  const samples = new Map<number, string[]>();
+  for (const row of grid.slice(headerRow)) {
+    row?.forEach((cell, col) => {
+      const list = samples.get(col) ?? [];
+      if (list.length < 3 && text(cell) && cell !== 0) samples.set(col, [...list, (recognized.get(col) === 'date' && cellDate(cell, book.date1904)) || text(cell).slice(0, 24)]);
+    });
+  }
+  const width = Math.max(layout.headers.length, ...[...samples.keys()].map((col) => col + 1));
+  return Array.from({ length: width }, (_, col) => ({
+    col, letter: columnLetter(col), header: layout.headers[col] ?? '', samples: samples.get(col) ?? [],
+    // A column of words only needs no choice: there is nothing in it to import.
+    role: (recognized.get(col) ?? (recognized.has(col) && samples.get(col)?.some((value) => parseCents(value) !== null) ? null : 'skip')) as ColumnRole | null,
+  })).filter((column) => column.header || column.samples.length || roles.has(column.col));
+}
+
+/** What the import looks for and what the workbook has, for the person to compare. */
+export function headerProblem(book: WorkbookData, categories: LedgerCategory[] = []): { expected: string; found: string[] } {
+  const names = (type: CategoryType) => categories.filter((category) => category.type === type && category.isActive).slice(0, 3).map((category) => category.name).join(', ');
+  return {
+    expected: `One row, within the first ${HEADER_SEARCH_ROWS}, with Date, Particulars, Debit, Credit or Balance, and category names${categories.length ? ` (income such as ${names('income')}; expenses such as ${names('expense')})` : ''}.`,
+    found: book.sheetNames.map((sheet) => {
+      const { headerRow } = guessHeader(book, categories, sheet);
+      const headers = headersAt(book.sheets[sheet] ?? [], headerRow - 1, book.merges?.[sheet]).filter(Boolean);
+      return headers.length ? `"${sheet.trim()}", row ${headerRow}: ${headers.slice(0, 12).join(' | ')}${headers.length > 12 ? ` and ${headers.length - 12} more` : ''}` : `"${sheet.trim()}": nothing in the first ${HEADER_SEARCH_ROWS} rows`;
+    }),
   };
+}
 
-  // Headers: income from column I, expenses from the first header after the blank column that ends them.
-  const headers = grid[1] ?? [];
-  const incomeBlock = headerBlock(headers, LETTER('I'));
-  let expenseStart = (incomeBlock.at(-1)?.col ?? LETTER('S')) + 1;
-  while (expenseStart < headers.length && !text(headers[expenseStart])) expenseStart += 1;
-  const expenseBlock = headerBlock(headers, expenseStart);
-  if (!incomeBlock.length || !expenseBlock.length) throw new Error(`The headers of "${ledgerSheet.trim()}" were not found in row 2 (income from column I, expenses after them).`);
-  for (const { col, header } of incomeBlock) addColumn(headerKey(header), header, 'income', `${ledgerSheet.trim()} ${columnLetter(col)}`);
-  for (const { col, header } of expenseBlock) addColumn(headerKey(header), header, 'expense', `${ledgerSheet.trim()} ${columnLetter(col)}`);
-  const incomeKeys = new Set(incomeBlock.map(({ header }) => headerKey(header)));
-  for (const { header } of expenseBlock) if (incomeKeys.has(headerKey(header))) errors.push(`"${header}" is both an income and an expense column.`);
+/** Reads the workbook into what would be imported into `year`, with everything the person should look at first. */
+export function planImport(book: WorkbookData, year: number, options: LayoutOptions = {}): ImportPlan {
+  const categories = options.categories ?? [];
+  const matches = findLedgerMatches(book, categories);
+  const ledgerSheet = options.sheet ?? findLedgerSheet(matches.map((match) => match.sheetName)) ?? matches[0]?.sheetName;
+  const headerRow = options.headerRow ?? matches.find((match) => match.sheetName === ledgerSheet)?.headerRow;
+  if (!ledgerSheet || !headerRow) {
+    const { expected, found } = headerProblem(book, categories);
+    throw new Error(`The ledger headers were not found. Expected: ${expected} Found: ${found.join('; ')}.`);
+  }
+  const grid = book.sheets[ledgerSheet] ?? [];
+  const layout = readLayout(grid, headerRow - 1, book.merges?.[ledgerSheet], ledgerSheet, options.roles, categories);
+  const { fields } = layout;
+  const missing = [fields.date === undefined && 'Date', fields.particulars === undefined && 'Particulars', !layout.columns.length && 'at least one category'].filter(Boolean);
+  if (missing.length) throw new Error(`Still to choose: ${missing.join(', ')}.`);
 
-  const beginningCents = cellCents(grid[2]?.[LETTER('G')]);
+  const errors: string[] = [];
+  // An unknown column holding only words (e.g. "Checked by") has nothing to import.
+  const ledgerColumns = layout.columns.filter((column) => {
+    if (column.known) return true;
+    const cells = grid.slice(headerRow).map((row) => row?.[column.col]).filter((cell) => text(cell));
+    return !cells.length || cells.some((cell) => cellCents(cell) !== null);
+  });
+  const incomeBlock = ledgerColumns.filter((column) => column.type === 'income');
+  const expenseBlock = ledgerColumns.filter((column) => column.type === 'expense');
+  const columns: ImportColumn[] = ledgerColumns.map(({ known: _known, ...column }) => column);
+
+  const cellOf = (cells: Cell[], field: LedgerField): Cell | undefined => (fields[field] === undefined ? null : cells[fields[field]!]);
+  let beginningCents: number | null = null;
+  let beginningCell: string | null = null;
+  const taken = new Set<number>([...Object.values(fields), ...layout.columns.map((column) => column.col), ...(options.roles?.keys() ?? [])]);
+  const unnamed = new Set<number>();
+  const dateYears = new Map<number, number>();
   const rows: LedgerSheetRow[] = [];
   const skipped: ImportPlan['skipped'] = [];
   const typedMismatch: ImportPlan['typedMismatch'] = [];
   const balanceBreaks: ImportPlan['balanceBreaks'] = [];
   let sheetEnding: ImportPlan['sheetEnding'] = null;
-  let systemBalance = beginningCents ?? 0;
+  let systemBalance = 0;
   let previousGap = 0;
   let previousDate: string | null = null;
 
-  for (let r = 3; r < grid.length; r += 1) {
+  for (let r = headerRow; r < grid.length; r += 1) {
     const cells = grid[r] ?? [];
     const sheetRow = r + 1;
+    const rawDate = cellOf(cells, 'date');
+    const particulars = text(cellOf(cells, 'particulars'));
+    const orNo = cellNumberText(cellOf(cells, 'orNo'));
+    const cvNo = cellNumberText(cellOf(cells, 'cvNo'));
+
+    // Above the first entry: the beginning balance.
+    if (!rows.length && beginningCell === null && !ledgerColumns.some(({ col }) => cellCents(cells[col]))) {
+      const labelled = /beginning|balance\s*(brought|carried|forward)/i.test(`${particulars} ${text(rawDate)}`);
+      const balance = cellCents(cellOf(cells, 'balance'));
+      const from: LedgerField = balance === null && labelled ? 'debit' : 'balance';
+      const cents = from === 'balance' ? balance : cellCents(cellOf(cells, 'debit'));
+      if (cents !== null && (labelled || (!text(rawDate) && !particulars && !orNo && !cvNo))) {
+        beginningCents = cents;
+        beginningCell = `${columnLetter(fields[from]!)}${sheetRow}`;
+        systemBalance = cents;
+        continue;
+      }
+      if (labelled) continue;
+    }
+    // A row of totals under or between the entries is not an entry.
+    if (!orNo && !cvNo && !cellDate(rawDate, book.date1904) && /^(grand|sub)?[\s-]*totals?\s*:?$/i.test(particulars || text(rawDate))) {
+      skipped.push({ sheetRow, text: particulars || text(rawDate), reason: 'Row of totals' });
+      continue;
+    }
     const amounts = (block: typeof incomeBlock) => {
       const found: SheetAmount[] = [];
-      for (const { col, header } of block) {
+      for (const { col, header, key, known } of block) {
         const cell = cells[col];
         if (cell === null || cell === undefined || text(cell) === '') continue;
         if (isCancelled(cell)) continue;
         const cents = cellCents(cell);
+        // An unknown column is checked once it has a category.
+        if (cents === null && categories.length && !known) continue;
         if (cents === null) errors.push(`Row ${sheetRow}, ${header} (${columnLetter(col)}): "${text(cell)}" is not an amount.`);
         else if (cents < 0) errors.push(`Row ${sheetRow}, ${header} (${columnLetter(col)}): negative amount ${text(cell)}. Enter it as an entry of the other kind.`);
-        else if (cents > 0) found.push({ key: headerKey(header), cents });
+        else if (cents > 0) found.push({ key, cents });
       }
       return found;
     };
     const income = amounts(incomeBlock);
     const expense = amounts(expenseBlock);
-    const particulars = text(cells[1]);
-    const orNo = cellNumberText(cells[2]);
-    const cvNo = cellNumberText(cells[4]);
-    const cancelled = [cells[1], cells[2], cells[3], cells[4], cells[5], ...incomeBlock.map(({ col }) => cells[col]), ...expenseBlock.map(({ col }) => cells[col])].some(isCancelled);
-    const rawDate = cells[0];
+    const cancelled = [...(['particulars', 'orNo', 'debit', 'cvNo', 'credit'] as const).map((field) => cellOf(cells, field)), ...ledgerColumns.map(({ col }) => cells[col])].some(isCancelled);
     const hasContent = Boolean(particulars || orNo || cvNo || income.length || expense.length || (rawDate !== null && rawDate !== undefined && text(rawDate)));
 
     // The sheet's own running balance (G), compared with the sum of the amounts so far.
     const incomeCents = sumCents(income);
     const expenseCents = sumCents(expense);
     systemBalance += incomeCents - expenseCents;
-    const sheetBalance = cellCents(cells[LETTER('G')]);
-    if (sheetBalance !== null && typeof cells[LETTER('G')] === 'number') {
+    const sheetBalance = cellCents(cellOf(cells, 'balance'));
+    if (sheetBalance !== null && typeof cellOf(cells, 'balance') === 'number') {
       const gap = sheetBalance - systemBalance;
       if (gap !== previousGap) balanceBreaks.push({ sheetRow, jump: gap - previousGap, sheetBalance, systemBalance });
       previousGap = gap;
-      sheetEnding = { cents: sheetBalance, sheetRow };
+      sheetEnding = { cents: sheetBalance, sheetRow, cell: `${columnLetter(fields.balance!)}${sheetRow}` };
     }
     if (!hasContent) continue;
+    cells.forEach((cell, col) => { if (!taken.has(col) && !layout.headers[col] && typeof cell === 'number' && cell !== 0) unnamed.add(col); });
 
     // The date, kept inside the year being imported.
     let date = cellDate(rawDate, book.date1904);
+    if (date) dateYears.set(Number(date.slice(0, 4)), (dateYears.get(Number(date.slice(0, 4))) ?? 0) + 1);
     let dateNote: string | null = null;
     if (!date && text(rawDate)) dateNote = `"${text(rawDate)}" is not a date; `;
     if (!date) {
@@ -288,10 +531,10 @@ export function planImport(book: WorkbookData, year: number): ImportPlan {
     }
     previousDate = date;
 
-    const typedDebit = cellCents(cells[LETTER('D')]);
-    const typedCredit = cellCents(cells[LETTER('F')]);
-    if (typedDebit !== null && typedDebit !== incomeCents && typeof cells[LETTER('D')] === 'number') typedMismatch.push({ sheetRow, column: 'Debit', typed: typedDebit, categories: incomeCents });
-    if (typedCredit !== null && typedCredit !== expenseCents && typeof cells[LETTER('F')] === 'number') typedMismatch.push({ sheetRow, column: 'Credit', typed: typedCredit, categories: expenseCents });
+    const typedDebit = cellCents(cellOf(cells, 'debit'));
+    const typedCredit = cellCents(cellOf(cells, 'credit'));
+    if (typedDebit !== null && typedDebit !== incomeCents && typeof cellOf(cells, 'debit') === 'number') typedMismatch.push({ sheetRow, column: 'Debit', typed: typedDebit, categories: incomeCents });
+    if (typedCredit !== null && typedCredit !== expenseCents && typeof cellOf(cells, 'credit') === 'number') typedMismatch.push({ sheetRow, column: 'Credit', typed: typedCredit, categories: expenseCents });
 
     const row: LedgerSheetRow = { sheetRow, date, dateNote, particulars, orNo, cvNo, income, expense, cancelled };
     if (!income.length && !expense.length) {
@@ -311,29 +554,40 @@ export function planImport(book: WorkbookData, year: number): ImportPlan {
   }
 
   // Cash receipts sheet.
-  const receiptsSheet = findReceiptsSheet(book.sheetNames) ?? null;
+  let receiptsSheet = findReceiptsSheet(book.sheetNames.filter((name) => name !== ledgerSheet)) ?? null;
   const receipts: CashReceiptRow[] = [];
-  if (receiptsSheet) {
+  const crRow = receiptsSheet === null ? null
+    : bestHeaderRow(book, receiptsSheet, categories, (item) => item.fields.date !== undefined && item.fields.particulars !== undefined && item.fields.orNo !== undefined);
+  if (crRow === null) receiptsSheet = null;
+  if (receiptsSheet !== null && crRow !== null) {
     const crGrid = book.sheets[receiptsSheet] ?? [];
-    const crBlock = headerBlock(crGrid[1] ?? [], LETTER('E'));
-    for (const { col, header } of crBlock) addColumn(headerKey(header), header, 'income', `${receiptsSheet.trim()} ${columnLetter(col)}`);
+    const crLayout = readLayout(crGrid, crRow, book.merges?.[receiptsSheet], receiptsSheet, undefined, categories);
+    // Every amount here is a receipt: it shares the ledger sheet's income column of the same name.
+    const crBlock = crLayout.columns.map(({ col, header, nameKey }) => {
+      const same = columns.find((column) => column.type === 'income' && nameKey !== null && column.nameKey === nameKey);
+      const where = `${receiptsSheet!.trim()} ${columnLetter(col)}`;
+      if (same) same.where.push(where);
+      else columns.push({ key: `receipts:${columnLetter(col)}`, header, type: 'income', where: [where], col: null, nameKey, categoryId: null });
+      return { col, key: same?.key ?? `receipts:${columnLetter(col)}` };
+    });
+    const crCell = (cells: Cell[], field: LedgerField) => cells[crLayout.fields[field]!];
     const seen = new Set<string>();
-    for (let r = 4; r < crGrid.length; r += 1) {
+    for (let r = crRow + 1; r < crGrid.length; r += 1) {
       const cells = crGrid[r] ?? [];
-      const date = cellDate(cells[0], book.date1904);
-      const orNo = cellNumberText(cells[2]);
+      const date = cellDate(crCell(cells, 'date'), book.date1904);
+      const orNo = cellNumberText(crCell(cells, 'orNo'));
       // Receipts have a date and an OR#; the summary block under them has neither date nor receipt.
       if (!date || !orNo) continue;
       const amounts: SheetAmount[] = [];
-      for (const { col, header } of crBlock) {
+      for (const { col, key } of crBlock) {
         const cents = cellCents(cells[col]);
-        if (cents && cents > 0) amounts.push({ key: headerKey(header), cents });
+        if (cents && cents > 0) amounts.push({ key, cents });
       }
-      const cancelled = [cells[1], cells[3], ...crBlock.map(({ col }) => cells[col])].some(isCancelled);
+      const cancelled = cells.some(isCancelled);
       const key = orNo.toUpperCase();
       if (seen.has(key)) continue;
       seen.add(key);
-      receipts.push({ sheetRow: r + 1, date: Number(date.slice(0, 4)) === year ? date : moveIntoYear(date, year), particulars: text(cells[1]), orNo, amounts, total: sumCents(amounts), cancelled });
+      receipts.push({ sheetRow: r + 1, date: Number(date.slice(0, 4)) === year ? date : moveIntoYear(date, year), particulars: text(crCell(cells, 'particulars')), orNo, amounts, total: sumCents(amounts), cancelled });
     }
   }
   const receiptByOr = new Map(receipts.map((receipt) => [receipt.orNo.toUpperCase(), receipt]));
@@ -349,20 +603,20 @@ export function planImport(book: WorkbookData, year: number): ImportPlan {
   }
   const onlyInReceipts = receipts.filter((receipt) => !ledgerOr.has(receipt.orNo.toUpperCase()) && !receipt.cancelled && receipt.total > 0);
 
-  const nameYear = /(\d{4})/.exec(ledgerSheet)?.[1];
+  const nameYear = /(20\d{2})/.exec(ledgerSheet)?.[1];
+  const datesYear = [...dateYears].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   return {
-    fileName: book.fileName, ledgerSheet, receiptsSheet, sheetYear: nameYear ? Number(nameYear) : null, year, beginningCents,
-    columns: [...columns.values()], rows, receipts, noAmount, onlyInReceipts, amountDiffers, typedMismatch, balanceBreaks, sheetEnding, skipped, errors,
+    fileName: book.fileName, ledgerSheet, headerRow, receiptsSheet, sheetYear: nameYear ? Number(nameYear) : datesYear, year, beginningCents, beginningCell,
+    unnamed: [...unnamed].sort((a, b) => a - b).map(columnLetter), columns, rows, receipts, noAmount, onlyInReceipts, amountDiffers, typedMismatch, balanceBreaks, sheetEnding, skipped, errors,
   };
 }
 
-/** Header key -> category id, by name (case, spaces and the sheet's spellings ignored), then the person's own choices. */
+/** Column key -> category id: the one chosen by hand, else by name (case, spaces and the sheet's spellings ignored). */
 export function resolveColumns(plan: ImportPlan, categories: LedgerCategory[], columnMap: Map<string, number>): Map<string, number> {
   const byKey = new Map(categories.map((category) => [`${category.type}:${headerKey(category.name)}`, category.id]));
   const resolved = new Map<string, number>();
   for (const column of plan.columns) {
-    const chosen = columnMap.get(column.key);
-    const id = chosen ?? byKey.get(`${column.type}:${column.key}`);
+    const id = column.categoryId ?? columnMap.get(column.key) ?? byKey.get(`${column.type}:${column.nameKey}`);
     if (id) resolved.set(column.key, id);
   }
   return resolved;
@@ -426,13 +680,15 @@ export async function readWorkbookFile(file: File): Promise<WorkbookData> {
   const XLSX = await import('xlsx');
   const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: false, cellFormula: false, cellHTML: false, cellStyles: false });
   const sheets: Record<string, Grid> = {};
+  const merges: Record<string, MergeRange[]> = {};
   for (const name of workbook.SheetNames) {
     const sheet = workbook.Sheets[name];
+    merges[name] = sheet?.['!merges'] ?? [];
     if (!sheet?.['!ref']) { sheets[name] = []; continue; }
     const end = XLSX.utils.decode_range(sheet['!ref']).e;
     // From A1, so grid[0] is row 1 whatever the sheet's used range.
     const range = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: end.r, c: Math.min(end.c, 400) } });
     sheets[name] = XLSX.utils.sheet_to_json<Cell[]>(sheet, { header: 1, raw: true, defval: null, blankrows: true, range });
   }
-  return { fileName: file.name, sheetNames: workbook.SheetNames, sheets, date1904: Boolean(workbook.Workbook?.WBProps?.date1904) };
+  return { fileName: file.name, sheetNames: workbook.SheetNames, sheets, date1904: Boolean(workbook.Workbook?.WBProps?.date1904), merges };
 }

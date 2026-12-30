@@ -144,3 +144,5 @@ export const fetchImports = async (yearId: number) => (await apiGet<Ok<LedgerImp
 export const importEntries = (yearId: number, body: { fileName: string; beginningBalance?: string; entries: ImportEntryInput[]; summary: Record<string, unknown> }) =>
   apiPost<Ok<LedgerImport>>(`${BASE}/years/${yearId}/imports`, body);
 export const undoImport = (id: number) => apiDelete<Ok<{ removed: number }>>(`${BASE}/imports/${id}`);
+/** Deletes the import from the history, with its entries when it was not undone. */
+export const deleteImport = (id: number) => apiDelete<Ok<{ removed: number }>>(`${BASE}/imports/${id}/record`);

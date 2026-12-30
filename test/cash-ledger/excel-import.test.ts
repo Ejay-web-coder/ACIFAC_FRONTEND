@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import {
-  buildImport, cellDate, columnLetter, excelSerialToDate, findLedgerSheet, headerKey, planImport, type Cell, type Grid, type ImportChoices,
+  buildImport, cellDate, columnLetter, describeColumns, excelSerialToDate, findLedgerMatches, findLedgerSheet, guessHeader, headerKey, headerProblem, planImport, type Cell, type Grid, type ImportChoices,
 } from '../../src/cash-ledger/excelImport'
 import type { LedgerCategory } from '../../src/cash-ledger/api'
 
@@ -123,7 +123,7 @@ describe('Cash Ledger import: the plan', () => {
     expect(plan.typedMismatch).toEqual([{ sheetRow: 6, column: 'Debit', typed: 20000, categories: 10000 }])
     // Row 6: the balance followed the typed 200 instead of 100; row 7: the credit was never subtracted.
     expect(plan.balanceBreaks.map((item) => [item.sheetRow, item.jump])).toEqual([[6, 10000], [7, 1086800]])
-    expect(plan.sheetEnding).toEqual({ cents: -868000, sheetRow: 12 })
+    expect(plan.sheetEnding).toEqual({ cents: -868000, sheetRow: 12, cell: 'G12' })
   })
 
   test('the Cash receipts sheet compared OR# by OR#', () => {
@@ -167,5 +167,85 @@ describe('Cash Ledger import: the plan', () => {
     const mapped = buildImport(plan, fewer, { ...none(), columnMap: new Map([[headerKey('comission'), byName('Misc')]]) })
     expect(mapped.unresolved).toEqual([])
     expect(mapped.byCategory.get(byName('Misc'))).toBe(790 * 100 + 97400)
+  })
+})
+
+describe('Cash Ledger import: finding the headers', () => {
+  const FIELDS: Cell[] = ['Date', 'Particulars', 'OR#', 'Debit', 'CV#', 'Credit', 'Balance']
+  const book = (sheets: Record<string, Grid>, merges = {}) => ({ fileName: 'anything at all.xls', sheetNames: Object.keys(sheets), sheets, date1904: false, merges })
+  const options = { categories }
+
+  // The Ledger tab's own Excel export: no blank column between income and expenses.
+  const exported: Grid = [
+    ['', 'TOTALS', '', 500, '', 120, 1380, '', 500, 0, 120, 0],
+    [...FIELDS, '', 'Share Capital', 'Poultry Sales', 'Transpo', 'Misc'],
+    ['', 'Beginning balance', '', '', '', '', 1000],
+    [46023, 'Ana', '1', 500, '', '', 1500, '', 500, '', '', ''],
+    [46024, 'Ben', '', '', '7', 120, 1380, '', '', '', 120, ''],
+  ]
+
+  test('income and expense told apart by category name when no blank column separates them', () => {
+    const plan = planImport(book({ 'LEDGER 2026': exported }), 2026, options)
+    expect(plan.columns.map((column) => [column.header, column.type])).toEqual([['Share Capital', 'income'], ['Poultry Sales', 'income'], ['Transpo', 'expense'], ['Misc', 'expense']])
+    const result = buildImport(plan, categories, none())
+    expect([plan.beginningCents, plan.beginningCell, result.debit, result.credit, result.unresolved]).toEqual([100000, 'G3', 50000, 12000, []])
+    expect([plan.balanceBreaks, plan.typedMismatch, plan.errors]).toEqual([[], [], []])
+  })
+
+  test('any sheet name, row and column; case, spaces, line breaks and merged cells ignored', () => {
+    const grid: Grid = [
+      ['ACIFAC'], [], [],
+      [null, ' DATE ', 'PARTICULARS', 'O.R. No.', null, 'INCOME', null, 'EXPENSES', null, 'balance'],
+      [null, null, null, null, null, 'share\n CAPITAL', 'poultry  sales', 'TRANSPO', 'misc', null],
+      [null, null, 'Beginning Balance', null, null, null, null, null, null, 10],
+      [null, 46023, 'Ana', 5, null, 20, null, null, null, 30],
+      [null, null, 'TOTAL', null, null, 20, null, null, null, null],
+    ]
+    const merges = { Sheet1: [1, 2, 3, 9].map((c) => ({ s: { r: 3, c }, e: { r: 4, c } })) }
+    expect(findLedgerMatches(book({ Notes: [['hello']], Sheet1: grid }, merges), categories)).toEqual([{ sheetName: 'Sheet1', headerRow: 5 }])
+    const plan = planImport(book({ Notes: [['hello']], Sheet1: grid }, merges), 2026, options)
+    expect(plan).toMatchObject({ ledgerSheet: 'Sheet1', headerRow: 5, sheetYear: 2026, beginningCents: 1000, beginningCell: 'J6' })
+    expect(plan.rows.map((row) => [row.sheetRow, row.orNo, row.income])).toEqual([[7, '5', [{ key: 'sharecapital', cents: 2000 }]]])
+    expect(plan.skipped).toEqual([{ sheetRow: 8, text: 'TOTAL', reason: 'Row of totals' }])
+  })
+
+  test('every sheet with the headers is offered; a list of receipts is not one', () => {
+    const receipts: Grid = [['Date', 'Particulars', 'OR#', 'Amount', 'Share Capital', 'Poultry Sales'], [46023, 'Ana', 1, 500, 500, null]]
+    const both = book({ A: exported, 'Cash receipts': receipts, B: exported.slice(1) })
+    expect(findLedgerMatches(both, categories)).toEqual([{ sheetName: 'A', headerRow: 2 }, { sheetName: 'B', headerRow: 1 }])
+    expect(planImport(both, 2026, { ...options, sheet: 'B' })).toMatchObject({ ledgerSheet: 'B', headerRow: 1, receiptsSheet: 'Cash receipts' })
+  })
+
+  test('an unknown header waits for a category or to be left out; labels and stray totals are ignored', () => {
+    const grid = exported.map((row) => [...row])
+    grid[1].push('Fuel for truck', 'expenses', 4355159.27, 'Checked by')
+    grid[4].push(30, null, null, 'M. Cruz')
+    const file = book({ X: grid })
+    const plan = planImport(file, 2026, options)
+    expect(buildImport(plan, categories, none()).unresolved.map((column) => [column.header, column.type, column.col])).toEqual([['Fuel for truck', 'expense', 12]])
+    const mapped = buildImport(planImport(file, 2026, { ...options, roles: new Map([[12, byName('Misc')]]) }), categories, none())
+    expect([mapped.unresolved, mapped.credit]).toEqual([[], 15000])
+    const left = buildImport(planImport(file, 2026, { ...options, roles: new Map([[12, 'skip' as const]]) }), categories, none())
+    expect([left.unresolved, left.credit]).toEqual([[], 12000])
+  })
+
+  test('headers it cannot match: what was expected and found, then every column set by hand', () => {
+    const file = book({ Libro: [['Petsa', 'Kanino', 'Pumasok', 'Lumabas'], [46023, 'Ana', 500, null], [46024, 'Ben', null, 120]] })
+    expect(findLedgerMatches(file, categories)).toEqual([])
+    expect(() => planImport(file, 2026, options)).toThrow(/Expected: .*Found: "Libro", row 1: Petsa \| Kanino/)
+    expect(headerProblem(file, categories).expected).toContain('Share Capital')
+    expect(guessHeader(file, categories)).toEqual({ sheetName: 'Libro', headerRow: 1 })
+    const roles = new Map<number, 'date' | 'particulars' | number>([[0, 'date']])
+    expect(() => planImport(file, 2026, { ...options, sheet: 'Libro', headerRow: 1, roles })).toThrow('Still to choose: Particulars.')
+    roles.set(1, 'particulars').set(2, byName('Share Capital')).set(3, byName('Transpo'))
+    expect(describeColumns(file, 'Libro', 1, roles, categories).map((column) => [column.letter, column.role, column.samples[0]])).toEqual([
+      ['A', 'date', '2026-01-01'], ['B', 'particulars', 'Ana'], ['C', byName('Share Capital'), '500'], ['D', byName('Transpo'), '120'],
+    ])
+    const result = buildImport(planImport(file, 2026, { ...options, sheet: 'Libro', headerRow: 1, roles }), categories, none())
+    expect([result.receipts, result.disbursements, result.debit, result.credit, result.unresolved]).toEqual([1, 1, 50000, 12000, []])
+  })
+
+  test("Ms. A's layout reads the same with the category names known", () => {
+    expect(buildImport(planImport(workbook(), 2026, options), categories, none())).toEqual(buildImport(planImport(workbook(), 2026), categories, none()))
   })
 })
