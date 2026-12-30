@@ -78,6 +78,15 @@ export function periodBounds(period: Period, year: number): { from: string; to: 
   return { from: start, to: end };
 }
 
+/** The months the dates cover, first to last: "January to September", or "October". */
+export function monthSpan(dates: string[]): string {
+  if (!dates.length) return '';
+  const months = dates.map((date) => Number(date.slice(5, 7)));
+  const first = Math.min(...months);
+  const last = Math.max(...months);
+  return first === last ? MONTHS[first - 1] : `${MONTHS[first - 1]} to ${MONTHS[last - 1]}`;
+}
+
 export function periodLabel(period: Period, year: number): string {
   if (period.kind === 'month') return `${MONTHS[period.month - 1]} ${year}`;
   if (period.kind === 'range') {

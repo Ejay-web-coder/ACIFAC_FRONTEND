@@ -8,11 +8,11 @@ import { confirmAction } from '../../app/components/common/ConfirmDialog';
 import { errorMessage } from '../../lib/api';
 import { formatDate } from '../../utils/dateTime';
 import { addCategory, importEntries, type ImportEntryInput, type LedgerCategory, type LedgerYear } from '../api';
-import { orderedCategories } from '../calc';
+import { monthSpan, orderedCategories } from '../calc';
 import { useCashLedger } from '../CashLedgerContext';
 import {
-  buildImport, describeColumns, FIELD_LABELS, findLedgerMatches, guessHeader, headerProblem, HEADER_SEARCH_ROWS, LEDGER_FIELDS, planImport,
-  type ColumnRole, type ImportChoices, type LedgerField, type SheetColumn, type WorkbookData,
+  buildImport, describeColumns, FIELD_LABELS, fileStart, findLedgerMatches, guessHeader, headerProblem, HEADER_SEARCH_ROWS, leaveOutExisting, LEDGER_FIELDS, planImport,
+  type ColumnRole, type ExistingEntry, type ImportChoices, type LedgerField, type SheetColumn, type WorkbookData,
 } from '../excelImport';
 import { centsOf, centsToText, formatAmount } from '../money';
 import { num } from '../ui';
@@ -36,11 +36,13 @@ export function ImportReview({ book, initialLayout, initialShowColumns, year, re
   ready: boolean;
   onCancel: () => void; onImported: (notice: ImportedNotice) => void; reloadImports: () => Promise<void>;
 }) {
-  const { categories, refresh, refreshCategories } = useCashLedger();
+  const { categories, entries: ledger, refresh, refreshCategories } = useCashLedger();
   const [layout, setLayout] = useState(initialLayout);
   const [choices, setChoices] = useState<ImportChoices>(emptyChoices);
   // null until ticked or unticked: then it is on while the year has no entries.
   const [beginningChoice, setBeginningChoice] = useState<boolean | null>(null);
+  // Entries like one already in the ledger, ticked to be added all the same (by their row).
+  const [addAnyway, setAddAnyway] = useState<Set<string>>(new Set());
   const [showColumns, setShowColumns] = useState(initialShowColumns);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -61,21 +63,28 @@ export function ImportReview({ book, initialLayout, initialShowColumns, year, re
       return { plan: null, problem: errorMessage(reason, 'Unable to read the sheet.') };
     }
   }, [book, layout, categories, year.year]);
-  const result = useMemo(() => (plan ? buildImport(plan, categories, choices) : null), [plan, categories, choices]);
+  // Everything in the file, then only what the ledger does not have yet.
+  const whole = useMemo(() => (plan ? buildImport(plan, categories, choices) : null), [plan, categories, choices]);
+  const { result, existing } = useMemo(() => (whole ? leaveOutExisting(whole, ledger, addAnyway) : { result: null, existing: [] as ExistingEntry[] }), [whole, ledger, addAnyway]);
 
   const yearBeginning = centsOf(year.beginningBalance);
-  const setBeginning = beginningChoice ?? (plan !== null && plan.beginningCents !== null && plan.beginningCents !== yearBeginning && year.entryCount === 0);
+  const start = useMemo(() => (plan && whole ? fileStart(plan, whole.entries, ledger, yearBeginning) : null), [plan, whole, ledger, yearBeginning]);
+  // A file that goes on from earlier entries begins with their balance: never the year's beginning balance.
+  const continues = start?.continues ?? false;
+  const setBeginning = !continues && (beginningChoice ?? (plan !== null && plan.beginningCents !== null && plan.beginningCents !== yearBeginning && year.entryCount === 0));
   const beginning = plan && setBeginning && plan.beginningCents !== null ? plan.beginningCents : yearBeginning;
-  // The file by itself, to compare with the sheet's last balance; the year's card below also counts the entries already in it.
-  const fileEnding = result ? beginning + result.debit - result.credit : 0;
+  // The whole file by itself, to compare with the sheet's last balance; the year's card below counts the ledger's entries and the new ones.
+  const fileBeginning = continues ? plan?.beginningCents ?? start?.ledgerCents ?? beginning : beginning;
+  const fileEnding = whole ? fileBeginning + whole.debit - whole.credit : 0;
   const yearReceipts = centsOf(year.receipts) + (result?.debit ?? 0);
   const yearDisbursements = centsOf(year.disbursements) + (result?.credit ?? 0);
   // Nothing to preview until some amounts are read.
-  const hasPreview = result !== null && plan !== null && (result.entries.length > 0 || result.unresolved.length > 0 || plan.errors.length > 0);
+  const hasPreview = result !== null && plan !== null && (result.entries.length > 0 || existing.length > 0 || result.unresolved.length > 0 || plan.errors.length > 0);
   const blocked = !plan || !result || plan.errors.length > 0 || result.unresolved.length > 0 || result.entries.length === 0 || year.isClosed;
   const blockedReason = !blocked ? null : year.isClosed ? `${year.year} is closed. Reopen it to import.`
     : plan?.errors.length ? 'Fix the problems below in the Excel file, or change its columns, first.'
-      : result?.unresolved.length ? 'Choose a category for every column first.' : 'Set the columns below first.';
+      : result?.unresolved.length ? 'Choose a category for every column first.'
+        : existing.length ? `Everything in this file is already in ${year.year}.` : 'Set the columns below first.';
   const count = result?.entries.length ?? 0;
   const sheetGap = plan?.sheetEnding ? plan.sheetEnding.cents - fileEnding : 0;
   const differences = plan ? plan.onlyInReceipts.length + plan.amountDiffers.length + plan.noAmount.length : 0;
@@ -85,6 +94,7 @@ export function ImportReview({ book, initialLayout, initialShowColumns, year, re
     setLayout(layoutOf(match ?? guessHeader(book, categories, sheet)));
     setChoices(emptyChoices());
     setBeginningChoice(null);
+    setAddAnyway(new Set());
     setShowColumns(!match);
   };
   const setRole = (col: number, role: ColumnRole) => setLayout((current) => {
@@ -111,7 +121,7 @@ export function ImportReview({ book, initialLayout, initialShowColumns, year, re
 
   const save = async () => {
     if (!plan || !result || blocked) return;
-    const message = `Import ${entriesText(count)} into ${year.year}${year.entryCount ? `, next to its ${entriesText(year.entryCount)}` : ''}? `
+    const message = `Import ${entriesText(count)} into ${year.year}${year.entryCount ? `, next to its ${entriesText(year.entryCount)}? Those stay as they are.` : '?'} `
       + `They are saved all together, and the whole import can be undone afterwards.`;
     if (!(await confirmAction(message, { confirmLabel: 'Import' }))) return;
     setSaving(true);
@@ -124,7 +134,8 @@ export function ImportReview({ book, initialLayout, initialShowColumns, year, re
         summary: {
           ledgerSheet: plan.ledgerSheet.trim(), headerRow: plan.headerRow, receiptsSheet: plan.receiptsSheet?.trim() ?? null,
           addedFromCashReceipts: [...choices.addFromReceipts], cashReceiptsVersion: [...choices.useReceiptsVersion],
-          sheetEndingBalance: plan.sheetEnding ? centsToText(plan.sheetEnding.cents) : null, systemEndingBalance: centsToText(fileEnding),
+          sheetEndingBalance: plan.sheetEnding ? centsToText(plan.sheetEnding.cents) : null, systemEndingBalance: centsToText(beginning + yearReceipts - yearDisbursements),
+          leftOutAlreadyInLedger: whole ? whole.entries.length - result.entries.length : 0,
         },
       });
       // It is saved: a failed reload must not look like a failed import.
@@ -165,7 +176,10 @@ export function ImportReview({ book, initialLayout, initialShowColumns, year, re
             {year.entryCount > 0 && <p className={`${muted} mt-1`}>Counts the {entriesText(year.entryCount)} already in {year.year} too.</p>}
           </div>
           <BalanceSum beginning={beginning} receipts={yearReceipts} disbursements={yearDisbursements} ending={beginning + yearReceipts - yearDisbursements} />
-          {plan.beginningCents !== null && plan.beginningCents !== yearBeginning && (
+          {continues && start && plan.beginningCents !== null && (start.agrees
+            ? <p className="flex items-start gap-2 text-sm text-[#33742a]"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />The file goes on from the ledger: it begins with {formatAmount(plan.beginningCents)} (cell {plan.beginningCell}), the ledger&apos;s balance before the file&apos;s first entry on {formatDate(start.date!, true)}.</p>
+            : <Notice tone="warning">The file begins with {formatAmount(plan.beginningCents)} (cell {plan.beginningCell}), but the ledger&apos;s balance before the file&apos;s first entry on {formatDate(start.date!, true)} is {formatAmount(start.ledgerCents)}, a difference of {formatAmount(Math.abs(plan.beginningCents - start.ledgerCents))}. The ledger goes on from its own balance. Check that no entry is missing before that date.</Notice>)}
+          {!continues && plan.beginningCents !== null && plan.beginningCents !== yearBeginning && (
             <label className="flex min-h-11 items-start gap-3 text-sm">
               <input type="checkbox" checked={setBeginning} disabled={saving} onChange={(event) => setBeginningChoice(event.target.checked)} className={`${checkbox} mt-0.5`} />
               <span>
@@ -174,7 +188,7 @@ export function ImportReview({ book, initialLayout, initialShowColumns, year, re
               </span>
             </label>
           )}
-          {plan.beginningCents !== null && plan.beginningCents === yearBeginning && (
+          {!continues && plan.beginningCents !== null && plan.beginningCents === yearBeginning && (
             <p className="flex items-start gap-2 text-sm text-[#33742a]"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />The beginning balance, {formatAmount(yearBeginning)}, is the same as cell {plan.beginningCell} of the sheet.</p>
           )}
         </section>
@@ -221,7 +235,12 @@ export function ImportReview({ book, initialLayout, initialShowColumns, year, re
           {plan.sheetYear !== null && plan.sheetYear !== year.year && (
             <Notice tone="warning">The sheet &ldquo;{plan.ledgerSheet.trim()}&rdquo; is for {plan.sheetYear} but the year selected is {year.year}. Every date is put into {year.year}. Choose the right year at the top if this is not what you want.</Notice>
           )}
-          {year.entryCount > 0 && <Notice tone="warning">{year.year} already has {entriesText(year.entryCount)}. The imported ones are added to them; an OR# or CV# may not be used twice.</Notice>}
+          {ledger.length > 0 && (
+            <Notice tone="info">
+              {year.year} has {entriesText(ledger.length)} now ({monthSpan(ledger.map((entry) => entry.entryDate))}), and they stay as they are.
+              {' '}{count > 0 ? <>This import adds {entriesText(count)} to them ({monthSpan(result.entries.map((entry) => entry.entryDate))}).</> : <>This file has nothing new to add.</>}
+            </Notice>
+          )}
           {plan.unnamed.length > 0 && <Notice tone="warning">Column {plan.unnamed.join(', ')} {plan.unnamed.length === 1 ? 'has' : 'have'} numbers but no header, so {plan.unnamed.length === 1 ? 'it is' : 'they are'} not imported. Give {plan.unnamed.length === 1 ? 'it' : 'them'} a category under &ldquo;Check the columns&rdquo; if needed.</Notice>}
 
           {/* Headers that match no category */}
@@ -252,6 +271,8 @@ export function ImportReview({ book, initialLayout, initialShowColumns, year, re
               </ul>
             </Block>
           )}
+
+          {existing.length > 0 && <AlreadyThere existing={existing} yearNumber={year.year} addAnyway={addAnyway} onAddAnyway={(source, on) => setAddAnyway((current) => { const next = new Set(current); if (on) next.add(source); else next.delete(source); return next; })} />}
 
           {/* Cash receipts comparison: what differs, and which version to keep */}
           {plan.receiptsSheet && differences > 0 && (
@@ -332,11 +353,46 @@ export function ImportReview({ book, initialLayout, initialShowColumns, year, re
             </Block>
           )}
 
-          <EntriesCard entries={result.entries} categories={categories} />
-          <CategoryTotals byCategory={result.byCategory} categories={categories} />
+          {count > 0 && <EntriesCard entries={result.entries} categories={categories} />}
+          {count > 0 && <CategoryTotals byCategory={result.byCategory} categories={categories} />}
         </>
       )}
     </div>
+  );
+}
+
+/** The file's entries that are in the ledger already: left out, so nothing is counted twice. */
+function AlreadyThere({ existing, yearNumber, addAnyway, onAddAnyway }: { existing: ExistingEntry[]; yearNumber: number; addAnyway: Set<string>; onAddAnyway: (source: string, on: boolean) => void }) {
+  const of = (match: ExistingEntry['match']) => existing.filter((item) => item.match === match);
+  const [same, differs, alike] = [of('same'), of('differs'), of('alike')];
+  const total = (entry: Pick<ImportEntryInput, 'lines'>) => formatAmount(entry.lines.reduce((sum, line) => sum + centsOf(line.amount), 0));
+  const number = (entry: Pick<ImportEntryInput, 'orNo' | 'cvNo'>) => (entry.orNo ? `OR# ${entry.orNo}` : entry.cvNo ? `CV# ${entry.cvNo}` : '-');
+  const leftOut = existing.filter((item) => !(item.match === 'alike' && addAnyway.has(item.entry.source))).length;
+  return (
+    <Block title={`Already in ${yearNumber}, not added again (${leftOut})`} tone={differs.length ? 'warning' : 'info'}>
+      {same.length > 0 && <p className={`${muted} mb-3`}>{entriesText(same.length)} {same.length === 1 ? 'has' : 'have'} an OR# or CV# that is in the ledger with the same date and amount.</p>}
+      {differs.length > 0 && (
+        <SubBlock title={`Same OR# or CV#, but another date or amount (${differs.length})`}>
+          <p className={`${muted} mb-2`}>The ledger&apos;s entry is kept. If the file has a different entry here, correct its number in the Excel file and choose the file again.</p>
+          <div className="max-h-72 overflow-auto">
+            <SimpleTable head={['Number', 'In the file', 'In the ledger']} rows={differs.map(({ entry, ledger }) => [
+              number(entry), `${total(entry)} · ${entry.particulars}, ${formatDate(entry.entryDate, true)} (${entry.source})`, `${total(ledger)} · ${ledger.particulars}, ${formatDate(ledger.entryDate, true)}`,
+            ])} />
+          </div>
+        </SubBlock>
+      )}
+      {alike.length > 0 && (
+        <SubBlock title={`Same date, particulars, categories and amounts (${alike.length})`}>
+          <p className={`${muted} mb-2`}>Tick one only if it really happened twice.</p>
+          <div className="max-h-72 overflow-auto">
+            <SimpleTable head={['Add anyway', 'Date', 'Particulars', 'Number', 'Amount']} rows={alike.map(({ entry }) => [
+              <label key="c" className="inline-flex min-h-11 min-w-11 items-center"><input type="checkbox" className={checkbox} checked={addAnyway.has(entry.source)} onChange={(event) => onAddAnyway(entry.source, event.target.checked)} aria-label={`Add ${entry.particulars}, ${entry.source}, anyway`} /></label>,
+              formatDate(entry.entryDate, true), entry.particulars, number(entry), total(entry),
+            ])} amountColumn={4} />
+          </div>
+        </SubBlock>
+      )}
+    </Block>
   );
 }
 

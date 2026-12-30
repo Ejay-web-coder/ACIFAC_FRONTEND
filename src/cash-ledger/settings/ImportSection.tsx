@@ -9,6 +9,7 @@ import { confirmAction } from '../../app/components/common/ConfirmDialog';
 import { errorMessage } from '../../lib/api';
 import { formatDateTime } from '../../utils/dateTime';
 import { deleteImport, undoImport, type LedgerImport, type LedgerYear } from '../api';
+import { monthSpan } from '../calc';
 import { useCashLedger } from '../CashLedgerContext';
 import { findLedgerMatches, findLedgerSheet, guessHeader, readWorkbookFile, type WorkbookData } from '../excelImport';
 import { centsOf, formatAmount } from '../money';
@@ -21,7 +22,7 @@ interface OpenedFile { id: number; book: WorkbookData; layout: SheetLayout; show
 export function ImportSection({ imports, importsError, reloadImports, onImported }: {
   imports: LedgerImport[] | null; importsError: string | null; reloadImports: () => Promise<void>; onImported: (notice: ImportedNotice) => void;
 }) {
-  const { year, categories, loading, error, refresh } = useCashLedger();
+  const { year, entries, categories, loading, error, refresh } = useCashLedger();
   const [opened, setOpened] = useState<OpenedFile | null>(null);
   const [reading, setReading] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -81,6 +82,14 @@ export function ImportSection({ imports, importsError, reloadImports, onImported
           <p className={`${muted} mt-1`}>Choose a file, check what it contains, then import it into {year.year}.</p>
         </div>
         {year.isClosed && <Notice tone="warning" action={<Link to="/cash-ledger/settings/year" className={outlineButton}>Year and balance</Link>}>{year.year} is closed. Reopen it under Year and balance to import.</Notice>}
+
+        {!loading && !year.isClosed && entries.length > 0 && (
+          <div className="rounded-xl border border-[#b9d6b1] bg-[#dfedda] px-4 py-3 text-sm text-[#1b211a]">
+            <p className="font-semibold">Add new entries to {year.year}</p>
+            <p className="mt-1">In the ledger now: {monthSpan(entries.map((entry) => entry.entryDate))} {year.year}, {entriesText(entries.length)}. Choose an Excel file with the new months and its entries are added to these.</p>
+            <p className="mt-1">What is already in the ledger stays as it is. If the file also has earlier entries, those already here are not added again.</p>
+          </div>
+        )}
 
         <div
           onDragOver={(event) => { event.preventDefault(); if (!locked) setDragging(true); }}

@@ -12,7 +12,7 @@
 // person ticks which version to keep.
 //
 // Everything here works on plain grids of cell values, so it runs without a browser.
-import type { CategoryType, ImportEntryInput, LedgerCategory } from './api';
+import type { CategoryType, ImportEntryInput, LedgerCategory, LedgerEntry } from './api';
 import { centsToText, parseCents } from './money';
 
 export type Cell = string | number | boolean | null;
@@ -673,6 +673,87 @@ export function buildImport(plan: ImportPlan, categories: LedgerCategory[], choi
     entries, receipts: receipts.length, disbursements: disbursements.length, debit: total(receipts), credit: total(disbursements), byCategory,
     unresolved: plan.columns.filter((column) => unresolvedKeys.has(column.key)),
   };
+}
+
+export interface ExistingEntry {
+  entry: ImportEntryInput;
+  ledger: LedgerEntry;
+  /**
+   * same: this OR# or CV# is in the ledger with the same date and amount.
+   * differs: it is there with another date or amount.
+   * alike: no number in common, but the same date, particulars, categories and amounts.
+   */
+  match: 'same' | 'differs' | 'alike';
+}
+
+/**
+ * Leaves out what the ledger already has, so a file that also holds earlier months adds only
+ * its new entries. An OR# or CV# already used is always left out (the ledger's entry stays);
+ * an entry that is only alike is added when its `source` is in `addAnyway`.
+ */
+export function leaveOutExisting(result: ImportResult, ledger: LedgerEntry[], addAnyway: Set<string> = new Set()): { result: ImportResult; existing: ExistingEntry[] } {
+  type Compared = Pick<LedgerEntry, 'entryDate' | 'entryType' | 'particulars' | 'lines'>;
+  const cents = (entry: Compared) => entry.lines.reduce((sum, line) => sum + (parseCents(line.amount) ?? 0), 0);
+  const content = (entry: Compared) => [
+    entry.entryDate, entry.entryType, text(entry.particulars).toLowerCase(),
+    ...entry.lines.map((line) => `${line.categoryId}:${parseCents(line.amount) ?? 0}`).sort(),
+  ].join('|');
+  const numbers = (entry: Pick<LedgerEntry, 'orNo' | 'cvNo'> | ImportEntryInput) => [entry.orNo && `or:${entry.orNo.trim().toUpperCase()}`, entry.cvNo && `cv:${entry.cvNo.trim().toUpperCase()}`].filter((key): key is string => Boolean(key));
+
+  const byNumber = new Map(ledger.flatMap((entry) => numbers(entry).map((key) => [key, entry] as const)));
+  const found = new Map<ImportEntryInput, ExistingEntry>();
+  const taken = new Set<number>();
+  for (const entry of result.entries) {
+    const match = numbers(entry).map((key) => byNumber.get(key)).find(Boolean);
+    if (!match) continue;
+    taken.add(match.id);
+    found.set(entry, { entry, ledger: match, match: match.entryDate === entry.entryDate && match.entryType === entry.entryType && cents(match) === cents(entry) ? 'same' : 'differs' });
+  }
+  // Each ledger entry answers for one entry of the file: two equal payments against one in the ledger leave one to add.
+  const byContent = new Map<string, LedgerEntry[]>();
+  for (const entry of ledger) if (!taken.has(entry.id)) byContent.set(content(entry), [...(byContent.get(content(entry)) ?? []), entry]);
+  for (const entry of result.entries) {
+    if (found.has(entry)) continue;
+    // Two different numbers are two different entries, however alike the rest is.
+    const same = byContent.get(content(entry)) ?? [];
+    const at = same.findIndex((item) => !(numbers(item).length && numbers(entry).length));
+    if (at >= 0) found.set(entry, { entry, ledger: same.splice(at, 1)[0], match: 'alike' });
+  }
+
+  const entries = result.entries.filter((entry) => { const item = found.get(entry); return !item || (item.match === 'alike' && addAnyway.has(entry.source)); });
+  const receipts = entries.filter((entry) => entry.entryType === 'receipt');
+  const disbursements = entries.filter((entry) => entry.entryType === 'disbursement');
+  const byCategory = new Map<number, number>();
+  for (const line of entries.flatMap((entry) => entry.lines)) byCategory.set(line.categoryId, (byCategory.get(line.categoryId) ?? 0) + (parseCents(line.amount) ?? 0));
+  const total = (list: ImportEntryInput[]) => list.reduce((sum, entry) => sum + cents(entry), 0);
+  return {
+    result: { ...result, entries, receipts: receipts.length, disbursements: disbursements.length, debit: total(receipts), credit: total(disbursements), byCategory },
+    existing: [...found.values()],
+  };
+}
+
+export interface FileStart {
+  /** The date of the file's first entry; null when it has none. */
+  date: string | null;
+  /** True when the ledger has entries before that date: the file goes on from them. */
+  continues: boolean;
+  /** The ledger's balance just before the file's first entry, in centavos. */
+  ledgerCents: number;
+  /** The file's own beginning balance is that balance; null when the file has none. */
+  agrees: boolean | null;
+}
+
+/** Where the file starts in the ledger. A file of October to December begins with the balance of September, not with the year's beginning balance. */
+export function fileStart(plan: ImportPlan, entries: ImportEntryInput[], ledger: LedgerEntry[], yearBeginning: number): FileStart {
+  const date = entries[0]?.entryDate ?? null;
+  const upTo = (include: (entry: LedgerEntry) => boolean) => ledger.filter(include).reduce(
+    (sum, entry) => sum + (entry.entryType === 'receipt' ? 1 : -1) * entry.lines.reduce((lines, line) => lines + (parseCents(line.amount) ?? 0), 0), yearBeginning);
+  const before = date === null ? yearBeginning : upTo((entry) => entry.entryDate < date);
+  // The ledger may already have entries of that same day.
+  const sameDay = date === null ? yearBeginning : upTo((entry) => entry.entryDate <= date);
+  const continues = date !== null && ledger.some((entry) => entry.entryDate < date);
+  const ledgerCents = continues && plan.beginningCents === sameDay ? sameDay : before;
+  return { date, continues, ledgerCents, agrees: plan.beginningCents === null ? null : plan.beginningCents === ledgerCents };
 }
 
 /** Reads an .xlsx/.xls file in the browser into plain grids (values, not formulas). */

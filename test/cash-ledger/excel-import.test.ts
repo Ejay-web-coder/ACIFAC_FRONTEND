@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vitest'
 import {
-  buildImport, cellDate, columnLetter, describeColumns, excelSerialToDate, findLedgerMatches, findLedgerSheet, guessHeader, headerKey, headerProblem, planImport, type Cell, type Grid, type ImportChoices,
+  buildImport, cellDate, columnLetter, describeColumns, excelSerialToDate, fileStart, findLedgerMatches, findLedgerSheet, guessHeader, headerKey, headerProblem, leaveOutExisting, planImport, type Cell, type Grid, type ImportChoices,
 } from '../../src/cash-ledger/excelImport'
-import type { LedgerCategory } from '../../src/cash-ledger/api'
+import { monthSpan } from '../../src/cash-ledger/calc'
+import type { ImportEntryInput, LedgerCategory, LedgerEntry } from '../../src/cash-ledger/api'
 
 // A small copy of "LEDGER 2026 - Ms.A.xlsx": the same layout and the same quirks.
 const col = (letters: string) => letters.split('').reduce((value, char) => value * 26 + char.charCodeAt(0) - 64, 0) - 1
@@ -247,5 +248,61 @@ describe('Cash Ledger import: finding the headers', () => {
 
   test("Ms. A's layout reads the same with the category names known", () => {
     expect(buildImport(planImport(workbook(), 2026, options), categories, none())).toEqual(buildImport(planImport(workbook(), 2026), categories, none()))
+  })
+})
+
+describe('Cash Ledger import: adding a file to a ledger that has entries', () => {
+  const HEAD: Cell[] = ['Date', 'Particulars', 'OR#', 'Debit', 'CV#', 'Credit', 'Balance', '', 'Share Capital', 'Poultry Sales', 'Transpo', 'Misc']
+  const SEP = 46266 // 2026-09-01
+  const OCT = SEP + 30
+  const september: Grid = [
+    [SEP, 'Ana', 1, 500, null, null, 1500, null, 500],
+    [SEP + 1, 'Ben', null, null, null, 120, 1380, null, null, null, 120],
+    [SEP + 1, 'Cora', null, null, 7, 80, 1300, null, null, null, null, 80],
+  ]
+  const october: Grid = [
+    [OCT, 'Dan', 2, 300, null, null, 1600, null, null, 300],
+    [OCT + 61, 'Ben', null, null, null, 120, 1480, null, null, null, 120],
+  ]
+  const read = (beginning: number, ...rows: Grid[]) => {
+    const plan = planImport({ fileName: 'new.xlsx', sheetNames: ['Sheet1'], sheets: { Sheet1: [HEAD, [null, 'Beginning balance', null, null, null, null, beginning], ...rows.flat()] }, date1904: false }, 2026, { categories })
+    expect(plan.errors).toEqual([])
+    return { plan, result: buildImport(plan, categories, none()) }
+  }
+  const saved = (entries: ImportEntryInput[]) => entries.map((entry, index) => ({ ...entry, id: index + 1 }) as unknown as LedgerEntry)
+  const ledger = saved(read(1000, september).result.entries)
+
+  test('a file of the next months is added whole and begins with the ledger balance, not the year beginning', () => {
+    const { plan, result } = read(1300, october)
+    const added = leaveOutExisting(result, ledger)
+    expect([added.existing, added.result.entries.length, added.result.debit, added.result.credit]).toEqual([[], 2, 30000, 12000])
+    expect(monthSpan(added.result.entries.map((entry) => entry.entryDate))).toBe('October to December')
+    expect(fileStart(plan, result.entries, ledger, 100000)).toEqual({ date: '2026-10-01', continues: true, ledgerCents: 130000, agrees: true })
+    expect(fileStart(read(1250, october).plan, result.entries, ledger, 100000)).toMatchObject({ continues: true, ledgerCents: 130000, agrees: false })
+  })
+
+  test('a file with the earlier months too adds only the new entries', () => {
+    const { plan, result } = read(1000, september, october)
+    const added = leaveOutExisting(result, ledger)
+    expect(added.existing.map((item) => [item.entry.particulars, item.match])).toEqual([['Ana', 'same'], ['Cora', 'same'], ['Ben', 'alike']])
+    expect(added.result.entries.map((entry) => entry.particulars)).toEqual(['Dan', 'Ben'])
+    expect([added.result.receipts, added.result.disbursements, added.result.byCategory]).toEqual([1, 1, new Map([[byName('Poultry Sales'), 30000], [byName('Transpo'), 12000]])])
+    expect(fileStart(plan, result.entries, ledger, 100000)).toMatchObject({ continues: false, agrees: true })
+    expect(leaveOutExisting(read(1000, september).result, ledger).result.entries).toEqual([])
+  })
+
+  test('a number used for something else keeps the ledger entry; equal payments count one by one', () => {
+    const { result } = read(1000, [
+      [SEP, 'Ana', 1, 900, null, null, null, null, 900],
+      september[1], september[1],
+    ])
+    const first = leaveOutExisting(result, ledger)
+    expect(first.existing.map((item) => item.match)).toEqual(['differs', 'alike'])
+    expect(first.result.entries.map((entry) => entry.source)).toEqual(['Row 5'])
+    const both = leaveOutExisting(result, ledger, new Set(['Row 3', 'Row 4']))
+    expect(both.result.entries.map((entry) => entry.source)).toEqual(['Row 4', 'Row 5'])
+    // Alike but numbered differently: two entries.
+    const other = read(1000, [[SEP + 1, 'Cora', null, null, 8, 80, null, null, null, null, null, 80]])
+    expect(leaveOutExisting(other.result, ledger).existing).toEqual([])
   })
 })
