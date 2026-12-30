@@ -77,14 +77,14 @@ function CashLedgerShell() {
             <span className="font-semibold">{year.year} has no entries yet.</span> Bring in the Excel cash book (sheet &ldquo;LEDGER {year.year}&rdquo;), or type the entries one by one under New Entry.
           </p>
           <div className="flex shrink-0 flex-wrap gap-2">
-            <NavLink to="/cash-ledger/settings#import" className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-green-600 px-4 text-sm font-semibold text-white hover:bg-green-700"><FileUp className="h-4 w-4" />Import from Excel</NavLink>
+            <NavLink to="/cash-ledger/settings/import" className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-green-600 px-4 text-sm font-semibold text-white hover:bg-green-700"><FileUp className="h-4 w-4" />Import from Excel</NavLink>
             <NavLink to="/cash-ledger/new" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-green-300 bg-white px-4 text-sm font-semibold text-green-800 hover:bg-green-100"><CirclePlus className="h-4 w-4" />New entry</NavLink>
           </div>
         </div>
       )}
       {noYears ? (
         <Routes>
-          <Route path="settings" element={<SettingsTab />} />
+          <Route path="settings/:section?" element={<SettingsTab />} />
           <Route path="*" element={<NoYear />} />
         </Routes>
       ) : (
@@ -96,7 +96,7 @@ function CashLedgerShell() {
           <Route path="receipts" element={<EntryListTab type="receipt" />} />
           <Route path="disbursements" element={<EntryListTab type="disbursement" />} />
           <Route path="reports" element={<ReportsTab />} />
-          <Route path="settings" element={<SettingsTab />} />
+          <Route path="settings/:section?" element={<SettingsTab />} />
           <Route path="*" element={<Navigate to="/cash-ledger/dashboard" replace />} />
         </Routes>
       )}

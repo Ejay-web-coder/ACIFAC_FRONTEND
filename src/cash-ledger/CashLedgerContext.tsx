@@ -112,12 +112,15 @@ export function CashLedgerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refresh = useCallback(async () => {
-    const [list] = await Promise.all([
+    // The selected year may have just been deleted: its book then fails to load, and another year is shown.
+    const [list, bookError] = await Promise.all([
       loadYears(),
-      yearId ? loadBook(yearId) : Promise.resolve(),
+      yearId ? loadBook(yearId).then(() => null, (reason: unknown) => reason) : Promise.resolve(null),
       fetchParticulars().then((rows) => setParticulars(rows.map((row) => row.name))).catch(() => undefined),
       refreshCategories().catch(() => undefined),
     ]);
+    if (bookError && list.some((item) => item.id === yearId)) throw bookError;
+    setError(null);
     if (yearId && !list.some((item) => item.id === yearId)) {
       setYearId(list[0]?.id ?? null);
       if (!list.length) { setYear(null); setEntries([]); }

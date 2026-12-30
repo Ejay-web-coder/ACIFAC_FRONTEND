@@ -699,7 +699,7 @@ export function Layout({ userRole, setUserRole, setIsAuthenticated }: LayoutProp
         </header>
 
         {/* Main content */}
-        <main className="acf-bottom-safe flex-1 bg-gray-50/60 md:min-h-0 md:overflow-y-auto">
+        <main className="acf-bottom-safe flex-1 bg-gray-50/60 has-[[data-ledger-settings]]:bg-[#f7f8f6] md:min-h-0 md:overflow-y-auto">
           {/* A fill-screen page gets exactly main's height (padding included), so nothing spills over. */}
           <div className={`mx-auto w-full max-w-[1600px] px-3 py-4 sm:px-4 sm:py-5 md:px-6 md:py-6 lg:px-8 ${fillScreen ? 'lg:flex lg:h-full lg:flex-col' : ''}`}>
             <FillScreenContext.Provider value={setFillScreen}>

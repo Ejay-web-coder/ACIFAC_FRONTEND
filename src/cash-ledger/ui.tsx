@@ -82,7 +82,7 @@ export function ExportButtons({ onExcel, onPrint, disabled }: { onExcel: () => v
 }
 
 /** An amount box: accepts "1,500", shows "1,500.00" after leaving it. */
-export function AmountInput({ value, onChange, inputRef, onKeyDown, disabled, ariaLabel, invalid }: {
+export function AmountInput({ value, onChange, inputRef, onKeyDown, disabled, ariaLabel, invalid, className = '' }: {
   value: string;
   onChange: (value: string) => void;
   inputRef?: Ref<HTMLInputElement>;
@@ -90,6 +90,7 @@ export function AmountInput({ value, onChange, inputRef, onKeyDown, disabled, ar
   disabled?: boolean;
   ariaLabel: string;
   invalid?: boolean;
+  className?: string;
 }) {
   return (
     <input
@@ -105,7 +106,7 @@ export function AmountInput({ value, onChange, inputRef, onKeyDown, disabled, ar
       onChange={(event) => onChange(cleanAmountTyping(event.target.value))}
       onBlur={() => onChange(formatAmountTyping(value))}
       onKeyDown={onKeyDown}
-      className={`${inputClass} text-right tabular-nums ${invalid ? 'border-red-400 focus:ring-red-500' : ''}`}
+      className={`${inputClass} text-right tabular-nums ${invalid ? 'border-red-400 focus:ring-red-500' : ''} ${className}`}
     />
   );
 }
